@@ -174,23 +174,16 @@ class KeplerianElements:
         """Create orbit from given state vector."""
         elements = cls._elements_from_state_vector(r, v, body)
 
-        self = cls(
+        return cls(
             a=elements.a,
             e=elements.e,
             i=elements.i,
             raan=elements.raan,
             arg_pe=elements.arg_pe,
-            M0=mean_anomaly_from_true(elements.e, elements.f),
+            M0=ou.mod(mean_anomaly_from_true(elements.e, elements.f), 2 * pi),
             body=body,
             ref_epoch=ref_epoch,
         )
-
-        # Fix mean anomaly at epoch for new orbit and position.
-        oldM0 = self.M0
-        self.M0 = ou.mod(self.M - self.n * self.t, 2 * pi)
-        assert self.M0 == oldM0
-
-        return self
 
     @classmethod
     def from_tle(cls, line1, line2, body):

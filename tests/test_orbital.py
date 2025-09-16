@@ -816,24 +816,28 @@ class TestOrbitalElements(unittest.TestCase):
         R = Position(0, -1767766.952966369, -1767766.952966369)
         V = Velocity(16703.901013, 0, 0)
 
-        # XXX Currently crashes due to the above bug.
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", category=RuntimeWarning)
-            self.assertRaises(
-                AssertionError, KeplerianElements.from_state_vector, R, V, body=earth
-            )
-        # numpy.testing.assert_almost_equal(orbit.r, R)
-        # numpy.testing.assert_almost_equal(orbit.v, V)
-        # self.assertAlmostEqual(orbit.a, 10000000.0, places=2)
-        # self.assertAlmostEqual(orbit.e, 0.75)
-        # self.assertAlmostEqual(orbit.i, radians(45))
-        # self.assertAlmostEqual(orbit.raan, 0.0)
-        # self.assertAlmostEqual(orbit.arg_pe, radians(270.0))
-        # self.assertAlmostEqual(orbit.M0, 0.0)
+        orbit = KeplerianElements.from_state_vector(R, V, body=earth)
+        numpy.testing.assert_almost_equal(orbit.r, R)
+        numpy.testing.assert_almost_equal(orbit.v, V)
+        self.assertAlmostEqual(orbit.a, 10000000.0, places=2)
+        self.assertAlmostEqual(orbit.e, 0.75)
+        self.assertAlmostEqual(orbit.i, radians(45))
+        self.assertAlmostEqual(orbit.raan, 0.0)
+        self.assertAlmostEqual(orbit.arg_pe, radians(270.0))
+        self.assertAlmostEqual(orbit.M0, 0.0)
 
-        # self.assertAlmostEqual(orbit.ref_epoch, J2000)
-        # self.assertEqual(orbit.body, earth)
-        # self.assertAlmostEqual(orbit.t, 0.0)
+        self.assertAlmostEqual(orbit.ref_epoch, J2000)
+        self.assertEqual(orbit.body, earth)
+        self.assertAlmostEqual(orbit.t, 0.0)
+
+    def test_from_state_vector_before_periapsis(self):
+        # Very eccentric orbit, so close to periapsis that a rounding error
+        # makes the mean anomaly 360°.
+        R = Position(10000000, 0, 0)
+        V = Velocity(-0.0000006, 8928.6, 0)
+
+        orbit = KeplerianElements.from_state_vector(R, V, body=earth)
+        self.assertAlmostEqual(orbit.M0, 0.0)
 
     def test_from_state_vector_iss(self):
         # ISS (Zarya) from 2008-09-20 12:25:40
@@ -855,7 +859,6 @@ class TestOrbitalElements(unittest.TestCase):
         # hand-verifying all the elements).
 
         # List of (r, v) pairs.
-        # XXX Commented-out cases are failing.
         CASES = [
             # Circular flat, prograde.
             (Position(10000000, 0, 0), Velocity(0, 6313.4811435530555, 0)),
@@ -919,7 +922,13 @@ class TestOrbitalElements(unittest.TestCase):
                 Velocity(0, -11811.441678561141, 11811.441678561141),
             ),
             # Elliptical inclined, arg_pe > 180°.
-            # (Position(0, -1767766.952966369, -1767766.952966369), Velocity(16703.901013, 0, 0)),
+            (
+                Position(0, -1767766.952966369, -1767766.952966369),
+                Velocity(16703.901013, 0, 0),
+            ),
+            # Elliptical inclined, at periapsis.
+            # Regression test for https://github.com/RazerM/orbital/issues/23.
+            (Position(-6478150, 0, 1200000), Velocity(0, -7844.111438052, 0)),
         ]
 
         for i, (r, v) in enumerate(CASES):

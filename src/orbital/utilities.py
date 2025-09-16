@@ -302,19 +302,8 @@ def elements_from_state_vector(r, v, mu):
         # node vector to eccentricity vector.
         arg_pe = positive_angle(atan2(dot(ev, n_perpendicular), dot(ev, n)))
 
-    if abs(e) < SMALL_NUMBER:
-        # True anomaly is angle between node
-        # vector and position vector.
-        f = acos(dot(n, r) / (norm(n) * norm(r)))
-        if dot(n, v) > 0:
-            f = 2 * pi - f
-    else:
-        # True anomaly is angle between eccentricity
-        # vector and position vector.
-        f = acos(dot(ev, r) / (norm(ev) * norm(r)))
-
-        if dot(r, v) < 0:
-            f = 2 * pi - f
+    # True anomaly is angle from periapsis to position vector.
+    f = positive_angle(atan2(dot(r, n_perpendicular), dot(r, n)) - arg_pe)
 
     return OrbitalElements(a=a, e=e, i=i, raan=raan, arg_pe=arg_pe, f=f)
 

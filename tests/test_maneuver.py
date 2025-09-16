@@ -3,7 +3,7 @@ import unittest
 from numpy import radians
 from scipy.constants import kilo, mega, pi
 
-from orbital import KeplerianElements, earth
+from orbital import KeplerianElements, Maneuver, earth
 from orbital.maneuver import (
     ChangeApocenterBy,
     ChangePericenterBy,
@@ -171,4 +171,19 @@ class TestOperation(unittest.TestCase):
 
 
 class TestManeuver(unittest.TestCase):
-    pass
+    def test_change_apocenter_inclined(self):
+        # The burn is at periapsis, where rounding errors in the true anomaly
+        # could move the orbit enough for setting the velocity to fail.
+        orbit = KeplerianElements(
+            a=7 * mega, e=0.01, i=radians(28.5), arg_pe=radians(60), body=earth
+        )
+        old_apocenter_radius = orbit.apocenter_radius
+        old_pericenter_radius = orbit.pericenter_radius
+
+        orbit.apply_maneuver(Maneuver.change_apocenter_by(100 * kilo))
+        self.assertAlmostEqual(
+            orbit.apocenter_radius, old_apocenter_radius + 100 * kilo
+        )
+        self.assertAlmostEqual(orbit.pericenter_radius, old_pericenter_radius)
+        self.assertAlmostEqual(orbit.i, radians(28.5))
+        self.assertAlmostEqual(orbit.arg_pe, radians(60))
