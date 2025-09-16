@@ -3,7 +3,7 @@ import unittest
 from math import fmod, radians, tau
 
 from orbital import utilities
-from orbital.utilities import mod
+from orbital.utilities import mod, positive_angle
 
 
 class TestUtilities(unittest.TestCase):
@@ -27,6 +27,18 @@ class TestUtilities(unittest.TestCase):
         self.assertEqual(mod(-3.0, ninf), -3.0)
         self.assertEqual(mod(0.0, 3.0), 0.0)
         self.assertEqual(mod(0.0, ninf), 0.0)
+
+    def test_positive_angle(self):
+        self.assertEqual(positive_angle(0.0), 0.0)
+        self.assertEqual(positive_angle(1.0), 1.0)
+        self.assertEqual(positive_angle(-1.0), tau - 1.0)
+        self.assertEqual(positive_angle(tau), 0.0)
+        # Rounding errors do not wrap around.
+        self.assertEqual(positive_angle(-1e-17), 0.0)
+        self.assertEqual(positive_angle(-1e-15), 0.0)
+        # Small angles are otherwise kept.
+        self.assertEqual(positive_angle(1e-15), 1e-15)
+        self.assertAlmostEqual(positive_angle(-1e-9), tau - 1e-9, places=14)
 
     def test_eccentric_anomaly_from_mean(self):
         # Pairs of (e, E) to test round-trips.
