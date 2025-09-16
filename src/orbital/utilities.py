@@ -259,6 +259,10 @@ def specific_orbital_energy(position, velocity, mu):
 
 
 def elements_from_state_vector(r, v, mu):
+    # Products of large integers would overflow.
+    r = np.asarray(r, dtype=float)
+    v = np.asarray(v, dtype=float)
+
     h = angular_momentum(r, v)
     # Rounding errors can stop this from being exactly zero for parallel vectors.
     if norm(h) <= 1e-15 * norm(r) * norm(v):
@@ -285,14 +289,18 @@ def elements_from_state_vector(r, v, mu):
     # from the x axis to the node vector.
     raan = positive_angle(atan2(n.y, n.x))
 
+    # This is 90 degrees ahead of the node vector in the orbital plane, so
+    # that atan2 gives the angle from the node in the direction of motion.
+    n_perpendicular = np.cross(h, n) / norm(h)
+
     if abs(e) < SMALL_NUMBER:
         # For circular orbits, place periapsis
         # at ascending node by convention
         arg_pe = 0
     else:
-        # Argument of periapsis is angle between
-        # node and eccentricity vectors.
-        arg_pe = acos(dot(n, ev) / (norm(n) * norm(ev)))
+        # Argument of periapsis is angle from
+        # node vector to eccentricity vector.
+        arg_pe = positive_angle(atan2(dot(ev, n_perpendicular), dot(ev, n)))
 
     if abs(e) < SMALL_NUMBER:
         # True anomaly is angle between node
@@ -301,9 +309,6 @@ def elements_from_state_vector(r, v, mu):
         if dot(n, v) > 0:
             f = 2 * pi - f
     else:
-        if ev.z < 0:
-            arg_pe = 2 * pi - arg_pe
-
         # True anomaly is angle between eccentricity
         # vector and position vector.
         f = acos(dot(ev, r) / (norm(ev) * norm(r)))
