@@ -53,6 +53,9 @@ nox = [
 [tool.uv.build-backend]
 module-name = "orbital"
 
+[tool.uv.dependency-groups]
+docs = { requires-python = ">=3.13" }
+
 [tool.ruff.lint]
 select = [
     "E4", "E7", "E9", "F", # ruff defaults
