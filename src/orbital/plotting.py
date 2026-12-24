@@ -81,9 +81,9 @@ class Plotter2D:
             )
 
             with saved_state(orbit):
-                for (orbit, operation), (_, next_operation) in states:
-                    with saved_state(orbit):
-                        operation.plot(orbit, self, next_operation)
+                for (current_orbit, operation), (_, next_operation) in states:
+                    with saved_state(current_orbit):
+                        operation.plot(current_orbit, self, next_operation)
             self.axes.legend()
         self.axes.set_title(title)
 
@@ -205,9 +205,9 @@ class Plotter3D:
             )
 
             with saved_state(orbit):
-                for (orbit, operation), (_, next_operation) in states:
-                    with saved_state(orbit):
-                        operation.plot(orbit, self, next_operation)
+                for (current_orbit, operation), (_, next_operation) in states:
+                    with saved_state(current_orbit):
+                        operation.plot(current_orbit, self, next_operation)
             self.axes.legend()
         self.axes.set_title(title)
 

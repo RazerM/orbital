@@ -51,7 +51,7 @@ class Operation:
         next_operation allows us to make decisions about what to plot,
         e.g. plotting a partial orbit during a transfer.
         """
-        if hasattr(self, "__plot__") and callable(getattr(self, "__plot__")):
+        if hasattr(self, "__plot__") and callable(self.__plot__):
             self.__plot__(orbit, plotter, next_operation)
 
     def __add__(self, other):
@@ -560,7 +560,7 @@ class PropagateAnomalyBy(ReprHelperMixin, TimeOperation):
         super().__init__()
 
         # The defaults
-        valid_args = set(["M", "E", "f"])
+        valid_args = {"M", "E", "f"}
 
         extra_args = set(kwargs.keys()) - valid_args
 
@@ -786,9 +786,7 @@ class Maneuver(ReprHelperMixin):
         for operation in self.operations:
             if callable(operation):
                 operation = operation(orbit)
-            if hasattr(operation, "__apply__") and callable(
-                getattr(operation, "__apply__")
-            ):
+            if hasattr(operation, "__apply__") and callable(operation.__apply__):
                 operation.__apply__(orbit)
             elif isinstance(operation, ImpulseOperation):
                 orbit.v += operation.velocity_delta(orbit)
@@ -805,9 +803,7 @@ class Maneuver(ReprHelperMixin):
             else:
                 yield orbit, operation
 
-            if hasattr(operation, "__apply__") and callable(
-                getattr(operation, "__apply__")
-            ):
+            if hasattr(operation, "__apply__") and callable(operation.__apply__):
                 operation.__apply__(orbit)
             elif isinstance(operation, ImpulseOperation):
                 orbit.v += operation.velocity_delta(orbit)

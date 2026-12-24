@@ -8,6 +8,9 @@ on:
     branches: ["master"]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   lint:
     name: "lint"
@@ -15,12 +18,18 @@ jobs:
 
     steps:
       - uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
+        with:
+          persist-credentials: false
       - uses: "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0" # v7.1.0
         with:
           python-version: "3.13"
       - uses: "astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951" # v10.4.2
         with:
           enable-cache: true
+      - uses: "j178/prek-action@ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2" # v3.1.2
+        env:
+          # Without a token, zizmor silently skips the checks that need GitHub.
+          GH_TOKEN: "${{ github.token }}"
       - name: "Check source distribution contents"
         run: |
           uv sync --only-group check-sdist
@@ -38,6 +47,8 @@ jobs:
 
     steps:
       - uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
+        with:
+          persist-credentials: false
       - uses: "astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951" # v10.4.2
         with:
           enable-cache: true
@@ -52,3 +63,18 @@ jobs:
           uv sync --no-install-project --no-dev --group nox
       - name: "Run nox targets for ${{ matrix.python-version }}"
         run: "uv run nox --python ${{ matrix.python-version }}"
+
+  alls-green:
+    name: "all required checks passed"
+    runs-on: "ubuntu-latest"
+    if: always()
+
+    needs:
+      - lint
+      - tests
+
+    steps:
+      - name: Decide whether the needed jobs succeeded or failed
+        uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
+        with:
+          jobs: ${{ toJSON(needs) }}
