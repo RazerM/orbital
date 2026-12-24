@@ -1,0 +1,2 @@
+``orbital.__version__``, ``__author__``, ``__license__`` and ``__description__``.
+Use :mod:`importlib.metadata` instead.

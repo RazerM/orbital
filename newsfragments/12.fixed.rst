@@ -1,0 +1,1 @@
+``orbital.utilities.Anomaly.M()`` now returns the correct value for an anomaly created from a true anomaly.

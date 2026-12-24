@@ -34,12 +34,14 @@ dependencies = [
 
 [project.urls]
 Repository = "https://github.com/RazerM/orbital"
+Changelog = "https://orbitalpy.readthedocs.io/en/latest/changelog.html"
 
 [dependency-groups]
 dev = [
     { include-group = "check-sdist" },
     { include-group = "nox" },
     { include-group = "test" },
+    { include-group = "towncrier" },
     "ruff==0.17.6",
     "tabulate>=0.9.0",
 ]
@@ -49,12 +51,16 @@ check-sdist = [
 docs = [
     "furo>=2025.7.19",
     "sphinx>=7.4.7",
+    "sphinxcontrib-towncrier>=0.5.0a0",
 ]
 nox = [
     "nox>=2026.4.10",
 ]
 test = [
     "pytest>=9.0.3",
+]
+towncrier = [
+    "towncrier>=25.8.0",
 ]
 
 [tool.hatch.build.targets.wheel]
@@ -87,3 +93,29 @@ extend-select = ["RUF"]
 [tool.pytest.ini_options]
 addopts = "-r s"
 testpaths = ["tests"]
+
+[tool.towncrier]
+directory = "newsfragments"
+filename = "docs/changelog.rst"
+template = "newsfragments/template.rst.jinja"
+issue_format = "`#{issue} <https://github.com/RazerM/orbital/issues/{issue}>`_"
+title_format = ""
+underlines = ["-", "~"]
+
+[[tool.towncrier.type]]
+name = "Added"
+
+[[tool.towncrier.type]]
+name = "Changed"
+
+[[tool.towncrier.type]]
+name = "Deprecated"
+
+[[tool.towncrier.type]]
+name = "Removed"
+
+[[tool.towncrier.type]]
+name = "Fixed"
+
+[[tool.towncrier.type]]
+name = "Security"

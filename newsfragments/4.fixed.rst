@@ -1,0 +1,1 @@
+:meth:`KeplerianElements.from_state_vector() <orbital.elements.KeplerianElements.from_state_vector>` and :meth:`KeplerianElements.from_tle() <orbital.elements.KeplerianElements.from_tle>` no longer fail for some valid orbits.

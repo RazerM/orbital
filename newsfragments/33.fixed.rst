@@ -1,0 +1,1 @@
+Fixed 2D animations with newer versions of Matplotlib.

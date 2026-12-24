@@ -1,0 +1,1 @@
+Fixed syntax warnings when importing ``orbital`` with newer versions of Python.
