@@ -446,7 +446,7 @@ class Anomaly:
         super().__init__()
 
         # The defaults
-        valid_args = set(["M", "E", "f"])
+        valid_args = {"M", "E", "f"}
 
         extra_args = set(kwargs.keys()) - valid_args
 
