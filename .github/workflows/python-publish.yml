@@ -4,6 +4,11 @@ on:
   push:
     tags:
       - "*"
+  # Pull requests only run the build job.
+  pull_request:
+    paths:
+      - .github/workflows/python-publish.yml
+      - pyproject.toml
 
 permissions:
   contents: read
@@ -30,6 +35,7 @@ jobs:
           path: dist/
 
   publish:
+    if: github.event_name == 'push'
     needs: build
     runs-on: ubuntu-latest
     environment:
