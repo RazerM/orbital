@@ -28,7 +28,7 @@ def docs(session: nox.Session) -> None:
     )
 
 
-@nox.session(python=["3.9", "3.10", "3.11", "3.12", "3.13"])
+@nox.session(python=["3.11", "3.12", "3.13"])
 def tests(session: nox.Session) -> None:
     session.run_install(
         "uv",
@@ -40,7 +40,7 @@ def tests(session: nox.Session) -> None:
     session.run("pytest", *session.posargs)
 
 
-@nox.session(name="test-latest", python=["3.9", "3.10", "3.11", "3.12", "3.13"])
+@nox.session(name="test-latest", python=["3.11", "3.12", "3.13"])
 def test_latest(session: nox.Session) -> None:
     session.run_install(
         "uv",
