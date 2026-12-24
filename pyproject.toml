@@ -1,6 +1,6 @@
 [build-system]
-requires = ["uv_build>=0.8.0,<0.9.0"]
-build-backend = "uv_build"
+requires = ["hatchling"]
+build-backend = "hatchling.build"
 
 [project]
 name = "OrbitalPy"
@@ -51,8 +51,8 @@ test = [
     "pytest>=8.4.1",
 ]
 
-[tool.uv.build-backend]
-module-name = "orbital"
+[tool.hatch.build.targets.wheel]
+packages = ["src/orbital"]
 
 [tool.uv.dependency-groups]
 docs = { requires-python = ">=3.13" }
