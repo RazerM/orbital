@@ -52,6 +52,8 @@ class TestUtilities(unittest.TestCase):
             (0.75, radians(450)),
             (0.75, radians(-90)),
             (0.75, 0.000001),
+            (0.99, radians(540)),
+            (0.99999, radians(360)),
             (1.0, radians(90)),
             (1.0, radians(270)),
         ]

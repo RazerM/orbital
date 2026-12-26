@@ -86,7 +86,9 @@ def eccentric_anomaly_from_mean(e, M, tolerance=1e-14):
     [1]: http://murison.alpheratz.net/dynamics/twobody/KeplerIterations_summary.pdf
     """
     Mnorm = fmod(M, 2 * pi)
-    E0 = M + (-1 / 2 * e**3 + e + (e**2 + 3 / 2 * cos(M) * e**3) * cos(M)) * sin(M)
+    E0 = Mnorm + (
+        -1 / 2 * e**3 + e + (e**2 + 3 / 2 * cos(Mnorm) * e**3) * cos(Mnorm)
+    ) * sin(Mnorm)
     dE = tolerance + 1
     count = 0
     while dE > tolerance:

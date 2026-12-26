@@ -1033,23 +1033,19 @@ class TestOrbitalElements(unittest.TestCase):
 
         # Test values outside the range (0, tau].
         # Regression test for https://github.com/RazerM/orbital/issues/37.
-        # XXX Unlike setting M or f, setting E does not mod by tau. Attempting
-        # to read the value of E back results in non-convergence because the
-        # value of M is outside of the expected range.
-        # Commented-out asserts are failing.
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", category=OrbitalWarning)
             orbit.E = radians(485.140095)
-        # self.assertAlmostEqual(orbit.M, radians(90))
-        # self.assertAlmostEqual(orbit.E, radians(125.140095))
-        # self.assertAlmostEqual(orbit.f, radians(157.802569))
+        self.assertAlmostEqual(orbit.M, radians(90))
+        self.assertAlmostEqual(orbit.E, radians(125.140095))
+        self.assertAlmostEqual(orbit.f, radians(157.802569))
 
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", category=OrbitalWarning)
             orbit.E = radians(-180)
-        # self.assertAlmostEqual(orbit.M, radians(180))
-        # self.assertAlmostEqual(orbit.E, radians(180))
-        # self.assertAlmostEqual(orbit.f, radians(180))
+        self.assertAlmostEqual(orbit.M, radians(180))
+        self.assertAlmostEqual(orbit.E, radians(180))
+        self.assertAlmostEqual(orbit.f, radians(180))
 
     def test_set_f(self):
         # Elliptical trajectory.

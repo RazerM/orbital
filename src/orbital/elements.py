@@ -254,7 +254,7 @@ class KeplerianElements:
             ".propagate_anomaly_to() instead.",
             OrbitalWarning,
         )
-        self._M = mean_anomaly_from_eccentric(self.e, value)
+        self._M = ou.mod(mean_anomaly_from_eccentric(self.e, value), 2 * pi)
 
     @property
     def f(self):
