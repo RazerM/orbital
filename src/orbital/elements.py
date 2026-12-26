@@ -6,6 +6,7 @@ import sgp4.io
 import sgp4.propagation
 from astropy import time
 from numpy import arctan, cos, degrees, sin, sqrt
+from numpy.linalg import norm
 from represent import autorepr
 from scipy.constants import kilo, pi
 from sgp4.earth_gravity import wgs72
@@ -158,28 +159,32 @@ class KeplerianElements:
             ref_epoch=ref_epoch,
         )
 
+    @staticmethod
+    def _elements_from_state_vector(r, v, body):
+        elements = elements_from_state_vector(r, v, body.mu)
+        # This is written so that nan is also rejected. Rounding errors can make
+        # the eccentricity of a parabolic orbit slightly less than 1.
+        if not (elements.a > 0 and elements.e < 1 - 1e-15):
+            raise ValueError(
+                "Position and velocity must be for a circular or elliptical orbit."
+            )
+        return elements
+
     @classmethod
     def from_state_vector(cls, r, v, body, ref_epoch=J2000):
         """Create orbit from given state vector."""
-        elements = elements_from_state_vector(r, v, body.mu)
+        elements = cls._elements_from_state_vector(r, v, body)
 
-        self = cls(
+        return cls(
             a=elements.a,
             e=elements.e,
             i=elements.i,
             raan=elements.raan,
             arg_pe=elements.arg_pe,
-            M0=mean_anomaly_from_true(elements.e, elements.f),
+            M0=ou.mod(mean_anomaly_from_true(elements.e, elements.f), 2 * pi),
             body=body,
             ref_epoch=ref_epoch,
         )
-
-        # Fix mean anomaly at epoch for new orbit and position.
-        oldM0 = self.M0
-        self.M0 = ou.mod(self.M - self.n * self.t, 2 * pi)
-        assert self.M0 == oldM0
-
-        return self
 
     @classmethod
     def from_tle(cls, line1, line2, body):
@@ -250,7 +255,7 @@ class KeplerianElements:
             ".propagate_anomaly_to() instead.",
             OrbitalWarning,
         )
-        self._M = mean_anomaly_from_eccentric(self.e, value)
+        self._M = ou.mod(mean_anomaly_from_eccentric(self.e, value), 2 * pi)
 
     @property
     def f(self):
@@ -309,7 +314,7 @@ class KeplerianElements:
         variables to set the 6 orbital elements.
         """
         r, v = self.r, value
-        elements = elements_from_state_vector(r, v, self.body.mu)
+        elements = self._elements_from_state_vector(r, v, self.body)
         self._a = elements.a
         self.e = elements.e
         self.i = elements.i
@@ -324,9 +329,9 @@ class KeplerianElements:
 
         # Now check that the computed properties for position and velocity are
         # reasonably close to the inputs.
-        # 1e-4 is a large uncertainty, but we don't want to throw an error
-        # within small differences (e.g. 1e-4 m is 0.1 mm)
-        if (abs(self.v - v) > 1e-4).any() or (abs(self.r - r) > 1e-4).any():
+        # Rounding errors grow with the size of the orbit, so the tolerance is
+        # relative (e.g. 7 mm for a low Earth orbit).
+        if norm(self.v - v) > 1e-9 * norm(v) or norm(self.r - r) > 1e-9 * norm(r):
             raise RuntimeError(
                 "Failed to set orbital elements for velocity. Please file a bug"
                 " report at https://github.com/RazerM/orbital/issues"

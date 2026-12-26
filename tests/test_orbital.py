@@ -10,6 +10,8 @@ from numpy.linalg import norm
 from scipy.constants import kilo
 
 from orbital import KeplerianElements, earth, venus
+from orbital.bodies import Body
+from orbital.constants import solar_mass_parameter, sun_mass
 from orbital.utilities import ConvergenceError, OrbitalWarning, Position, Velocity
 
 J2000 = time.Time("J2000", scale="utc")
@@ -655,15 +657,37 @@ class TestOrbitalElements(unittest.TestCase):
         R = Position(0, 0, 0)
         V = Velocity(0, 0, 0)
 
-        # This case currently violates an assertion due to internal values being
-        # NaN.
-        # XXX An AssertionError indicates an unexpected case. This should
-        # probably be explicitly detected and raise another kind of error.
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", category=RuntimeWarning)
-            self.assertRaises(
-                AssertionError, KeplerianElements.from_state_vector, R, V, body=earth
-            )
+        self.assertRaises(
+            ValueError, KeplerianElements.from_state_vector, R, V, body=earth
+        )
+
+    def test_from_state_vector_hyperbolic(self):
+        # Faster than escape velocity.
+        R = Position(10000000, 0, 0)
+        V = Velocity(0, 10000, 0)
+
+        self.assertRaises(
+            ValueError, KeplerianElements.from_state_vector, R, V, body=earth
+        )
+
+    def test_from_state_vector_parabolic(self):
+        # Escape velocity. With this radius, a rounding error makes e slightly
+        # less than 1.
+        RADIUS = 14000000.0
+        R = Position(RADIUS, 0, 0)
+        V = Velocity(0, sqrt(2 * earth.mu / RADIUS), 0)
+
+        self.assertRaises(
+            ValueError, KeplerianElements.from_state_vector, R, V, body=earth
+        )
+
+    def test_from_state_vector_nan(self):
+        R = Position(10000000, 0, 0)
+        V = Velocity(0, float("nan"), 0)
+
+        self.assertRaises(
+            ValueError, KeplerianElements.from_state_vector, R, V, body=earth
+        )
 
     def test_from_state_vector_circular_retrograde(self):
         # Circular orbit, retrograde.
@@ -672,26 +696,19 @@ class TestOrbitalElements(unittest.TestCase):
         R = Position(RADIUS, 0, 0)
         V = Velocity(0, -sqrt(earth.mu / RADIUS), 0)
 
-        # XXX This erroneously generates warnings and raises an assertion, due
-        # to internal values being NaN.
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", category=RuntimeWarning)
-            self.assertRaises(
-                AssertionError, KeplerianElements.from_state_vector, R, V, body=earth
-            )
-        # The expected values, after this bug is fixed:
-        # numpy.testing.assert_almost_equal(orbit.r, R)
-        # numpy.testing.assert_almost_equal(orbit.v, V)
-        # self.assertAlmostEqual(orbit.a, RADIUS)
-        # self.assertAlmostEqual(orbit.e, 0.0)
-        # self.assertAlmostEqual(orbit.i, radians(180))
-        # self.assertAlmostEqual(orbit.raan, 0.0)
-        # self.assertAlmostEqual(orbit.arg_pe, 0.0)
-        # self.assertAlmostEqual(orbit.M0, 0.0)
+        orbit = KeplerianElements.from_state_vector(R, V, body=earth)
+        numpy.testing.assert_almost_equal(orbit.r, R)
+        numpy.testing.assert_almost_equal(orbit.v, V)
+        self.assertAlmostEqual(orbit.a, RADIUS)
+        self.assertAlmostEqual(orbit.e, 0.0)
+        self.assertAlmostEqual(orbit.i, radians(180))
+        self.assertAlmostEqual(orbit.raan, 0.0)
+        self.assertAlmostEqual(orbit.arg_pe, 0.0)
+        self.assertAlmostEqual(orbit.M0, 0.0)
 
-        # self.assertAlmostEqual(orbit.ref_epoch, J2000)
-        # self.assertEqual(orbit.body, earth)
-        # self.assertAlmostEqual(orbit.t, 0.0)
+        self.assertAlmostEqual(orbit.ref_epoch, J2000)
+        self.assertEqual(orbit.body, earth)
+        self.assertAlmostEqual(orbit.t, 0.0)
 
     def test_from_state_vector_inclined(self):
         # Inclined circular orbit, 1/4 of the way around.
@@ -700,20 +717,14 @@ class TestOrbitalElements(unittest.TestCase):
         R = Position(-RADIUS * 0.5 * sqrt(2), 0, RADIUS * 0.5 * sqrt(2))
         V = Velocity(0, -sqrt(earth.mu / RADIUS), 0)
 
-        with warnings.catch_warnings():
-            # XXX This has a warning for dividing by zero.
-            warnings.simplefilter("ignore", category=RuntimeWarning)
-            orbit = KeplerianElements.from_state_vector(R, V, body=earth)
-        # XXX: r, v and arg_pe are nan due to a bug in from_state_vector.
-        # This happens for a perfect circle, but doesn't happen in
-        # test_from_state_vector_circular for some reason.
-        # numpy.testing.assert_almost_equal(orbit.r, R)
-        # numpy.testing.assert_almost_equal(orbit.v, V)
+        orbit = KeplerianElements.from_state_vector(R, V, body=earth)
+        numpy.testing.assert_almost_equal(orbit.r, R)
+        numpy.testing.assert_almost_equal(orbit.v, V)
         self.assertAlmostEqual(orbit.a, RADIUS)
         self.assertAlmostEqual(orbit.e, 0.0)
         self.assertAlmostEqual(orbit.i, radians(45))
         self.assertAlmostEqual(orbit.raan, radians(90))
-        # self.assertAlmostEqual(orbit.arg_pe, 0.0)
+        self.assertAlmostEqual(orbit.arg_pe, 0.0)
         self.assertAlmostEqual(orbit.M0, radians(90))
 
         self.assertAlmostEqual(orbit.ref_epoch, J2000)
@@ -740,8 +751,9 @@ class TestOrbitalElements(unittest.TestCase):
         self.assertAlmostEqual(orbit.t, 0.0)
 
         # Elliptical orbit, 1/4 of the period elapsed.
-        R = Position(-13255776.4031414, 5408888.899183, 0)
-        V = Velocity(-3606.1267047, -1678.8615886, 0)
+        # With fewer digits, arg_pe would be just below 360° instead of 0.
+        R = Position(-13255776.403141372, 5408888.899183031, 0)
+        V = Velocity(-3606.126704720419, -1678.861588587069, 0)
         orbit = KeplerianElements.from_state_vector(R, V, body=earth)
         numpy.testing.assert_almost_equal(orbit.r, R, decimal=4)
         numpy.testing.assert_almost_equal(orbit.v, V)
@@ -761,19 +773,39 @@ class TestOrbitalElements(unittest.TestCase):
         V = Velocity(16703.9010129, 0, 0)
 
         orbit = KeplerianElements.from_state_vector(R, V, body=earth)
-        # XXX These do not match (they are 180° out, due to arg_pe).
-        # numpy.testing.assert_almost_equal(orbit.r, R)
-        # numpy.testing.assert_almost_equal(orbit.v, V)
+        numpy.testing.assert_almost_equal(orbit.r, R)
+        numpy.testing.assert_almost_equal(orbit.v, V)
         self.assertAlmostEqual(orbit.a, 10000000.0, places=3)
         self.assertAlmostEqual(orbit.e, 0.75)
         self.assertAlmostEqual(orbit.i, 0.0)
         self.assertAlmostEqual(orbit.raan, 0.0)
-        # XXX This is incorrectly calculated as 90°.
-        # self.assertAlmostEqual(orbit.arg_pe, radians(270.0))
+        self.assertAlmostEqual(orbit.arg_pe, radians(270.0))
         self.assertAlmostEqual(orbit.M0, 0.0)
 
         self.assertAlmostEqual(orbit.ref_epoch, J2000)
         self.assertEqual(orbit.body, earth)
+        self.assertAlmostEqual(orbit.t, 0.0)
+
+    def test_from_state_vector_elliptical_almost_flat(self):
+        # Elliptical orbit, at periapsis, arg_pe = 270°.
+        # Almost zero inclination, but Z is very slightly negative.
+        # Regression test for https://github.com/RazerM/orbital/issues/44
+        # The issue is that the inclination is so small, acos would return 0,
+        # but the eccentricity vector's Z coordinate is very slightly negative,
+        # which would flip arg_pe erroneously.
+        R = Position(0, 2500000, -0.01)
+        V = Velocity(-16703.901013, 0, 0)
+
+        orbit = KeplerianElements.from_state_vector(R, V, body=earth)
+        numpy.testing.assert_almost_equal(orbit.r, R)
+        numpy.testing.assert_almost_equal(orbit.v, V)
+        self.assertAlmostEqual(orbit.a, 10000000.0, places=2)
+        self.assertAlmostEqual(orbit.e, 0.75)
+        self.assertAlmostEqual(orbit.i, 0.01 / 2500000, places=15)
+        # The ascending node is at -X, and periapsis is 270° further on.
+        self.assertAlmostEqual(orbit.raan, radians(180.0))
+        self.assertAlmostEqual(orbit.arg_pe, radians(270.0))
+        self.assertAlmostEqual(orbit.M0, 0.0)
         self.assertAlmostEqual(orbit.t, 0.0)
 
     def test_from_state_vector_f_at_periapsis(self):
@@ -784,24 +816,28 @@ class TestOrbitalElements(unittest.TestCase):
         R = Position(0, -1767766.952966369, -1767766.952966369)
         V = Velocity(16703.901013, 0, 0)
 
-        # XXX Currently crashes due to the above bug.
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", category=RuntimeWarning)
-            self.assertRaises(
-                AssertionError, KeplerianElements.from_state_vector, R, V, body=earth
-            )
-        # numpy.testing.assert_almost_equal(orbit.r, R)
-        # numpy.testing.assert_almost_equal(orbit.v, V)
-        # self.assertAlmostEqual(orbit.a, 10000000.0, places=2)
-        # self.assertAlmostEqual(orbit.e, 0.75)
-        # self.assertAlmostEqual(orbit.i, radians(45))
-        # self.assertAlmostEqual(orbit.raan, 0.0)
-        # self.assertAlmostEqual(orbit.arg_pe, radians(270.0))
-        # self.assertAlmostEqual(orbit.M0, 0.0)
+        orbit = KeplerianElements.from_state_vector(R, V, body=earth)
+        numpy.testing.assert_almost_equal(orbit.r, R)
+        numpy.testing.assert_almost_equal(orbit.v, V)
+        self.assertAlmostEqual(orbit.a, 10000000.0, places=2)
+        self.assertAlmostEqual(orbit.e, 0.75)
+        self.assertAlmostEqual(orbit.i, radians(45))
+        self.assertAlmostEqual(orbit.raan, 0.0)
+        self.assertAlmostEqual(orbit.arg_pe, radians(270.0))
+        self.assertAlmostEqual(orbit.M0, 0.0)
 
-        # self.assertAlmostEqual(orbit.ref_epoch, J2000)
-        # self.assertEqual(orbit.body, earth)
-        # self.assertAlmostEqual(orbit.t, 0.0)
+        self.assertAlmostEqual(orbit.ref_epoch, J2000)
+        self.assertEqual(orbit.body, earth)
+        self.assertAlmostEqual(orbit.t, 0.0)
+
+    def test_from_state_vector_before_periapsis(self):
+        # Very eccentric orbit, so close to periapsis that a rounding error
+        # makes the mean anomaly 360°.
+        R = Position(10000000, 0, 0)
+        V = Velocity(-0.0000006, 8928.6, 0)
+
+        orbit = KeplerianElements.from_state_vector(R, V, body=earth)
+        self.assertAlmostEqual(orbit.M0, 0.0)
 
     def test_from_state_vector_iss(self):
         # ISS (Zarya) from 2008-09-20 12:25:40
@@ -823,32 +859,53 @@ class TestOrbitalElements(unittest.TestCase):
         # hand-verifying all the elements).
 
         # List of (r, v) pairs.
-        # XXX Commented-out cases are failing.
         CASES = [
-            # Zero.
-            # (Position(0, 0, 0), Velocity(0, 0, 0)),
             # Circular flat, prograde.
             (Position(10000000, 0, 0), Velocity(0, 6313.4811435530555, 0)),
             # Circular flat, f > 180°.
             (Position(0, -10000000, 0), Velocity(6313.4811435530555, 0, 0)),
             # Circular flat, retrograde.
-            # (Position(10000000, 0, 0), Velocity(0, -6313.4811435530555, 0)),
+            (Position(10000000, 0, 0), Velocity(0, -6313.4811435530555, 0)),
             # Circular inclined, prograde.
-            # (Position(10000000, 0, 0), Velocity(0, 4464.305329499764, 4464.305329499764)),
+            (
+                Position(10000000, 0, 0),
+                Velocity(0, 4464.305329499764, 4464.305329499764),
+            ),
             # Circular inclined, prograde (raan 90°, M0 90°).
-            # (Position(-7071067.811865476, 0, 7071067.811865476), Velocity(0, -6313.4811435530555, 0)),
+            (
+                Position(-7071067.811865476, 0, 7071067.811865476),
+                Velocity(0, -6313.4811435530555, 0),
+            ),
             # Circular inclined, raan > 180°.
-            # (Position(0, -10000000, 0), Velocity(4464.305329499764, 0, 4464.305329499764)),
+            (
+                Position(0, -10000000, 0),
+                Velocity(4464.305329499764, 0, 4464.305329499764),
+            ),
             # Circular inclined, f > 180°.
-            # (Position(0, -7071067.811865476, -7071067.811865476), Velocity(6313.4811435530555, 0, 0)),
+            (
+                Position(0, -7071067.811865476, -7071067.811865476),
+                Velocity(6313.4811435530555, 0, 0),
+            ),
             # Circular polar.
-            # (Position(10000000, 0, 0), Velocity(0, 0, 6313.4811435530555)),
+            (Position(10000000, 0, 0), Velocity(0, 0, 6313.4811435530555)),
             # Elliptical flat (e=0.75), prograde.
             (Position(2500000, 0, 0), Velocity(0, 16703.901013, 0)),
+            # Elliptical flat (e=0.75), prograde, arg_pe = 90°, at periapsis.
+            (Position(0, 2500000, 0), Velocity(-16703.901013, 0, 0)),
+            # Elliptical almost-flat (e=0.75, i ~= 0 but Z slightly positive).
+            (Position(0, 2500000, 0.000000001), Velocity(-16703.901013, 0, 0)),
+            # Elliptical almost-flat (e=0.75, i ~= 0 but Z slightly negative).
+            (Position(0, 2500000, -0.000000001), Velocity(-16703.901013, 0, 0)),
             # Elliptical flat (e=0.75), arg_pe > 180°.
-            # (Position(0, -2500000, 0), Velocity(16703.901013, 0, 0)),
+            (Position(0, -2500000, 0), Velocity(16703.901013, 0, 0)),
             # Elliptical flat (e=0.75), retrograde.
-            # (Position(2500000, 0, 0), Velocity(0, -16703.901013, 0)),
+            (Position(2500000, 0, 0), Velocity(0, -16703.901013, 0)),
+            # Elliptical flat (e=0.75), retrograde, arg_pe = 90°, at periapsis.
+            (Position(0, -2500000, 0), Velocity(-16703.901013, 0, 0)),
+            # Elliptical flat, retrograde, arg_pe = 270°, at apoapsis.
+            (Position(0, -2500000, 0), Velocity(-10000.0, 0, 0)),
+            # Elliptical polar, integers.
+            (Position(0, 0, 7000000), Velocity(7800, 0, 0)),
             # Elliptical flat (e=0.75), f > 180°.
             (
                 Position(-13255776.4031414, -5408888.899183, 0),
@@ -859,8 +916,19 @@ class TestOrbitalElements(unittest.TestCase):
                 Position(2500000, 0, 0),
                 Velocity(0, 11811.441678561141, 11811.441678561141),
             ),
+            # Elliptical inclined, retrograde.
+            (
+                Position(2500000, 0, 0),
+                Velocity(0, -11811.441678561141, 11811.441678561141),
+            ),
             # Elliptical inclined, arg_pe > 180°.
-            # (Position(0, -1767766.952966369, -1767766.952966369), Velocity(16703.901013, 0, 0)),
+            (
+                Position(0, -1767766.952966369, -1767766.952966369),
+                Velocity(16703.901013, 0, 0),
+            ),
+            # Elliptical inclined, at periapsis.
+            # Regression test for https://github.com/RazerM/orbital/issues/23.
+            (Position(-6478150, 0, 1200000), Velocity(0, -7844.111438052, 0)),
         ]
 
         for i, (r, v) in enumerate(CASES):
@@ -967,23 +1035,19 @@ class TestOrbitalElements(unittest.TestCase):
 
         # Test values outside the range (0, tau].
         # Regression test for https://github.com/RazerM/orbital/issues/37.
-        # XXX Unlike setting M or f, setting E does not mod by tau. Attempting
-        # to read the value of E back results in non-convergence because the
-        # value of M is outside of the expected range.
-        # Commented-out asserts are failing.
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", category=OrbitalWarning)
             orbit.E = radians(485.140095)
-        # self.assertAlmostEqual(orbit.M, radians(90))
-        # self.assertAlmostEqual(orbit.E, radians(125.140095))
-        # self.assertAlmostEqual(orbit.f, radians(157.802569))
+        self.assertAlmostEqual(orbit.M, radians(90))
+        self.assertAlmostEqual(orbit.E, radians(125.140095))
+        self.assertAlmostEqual(orbit.f, radians(157.802569))
 
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", category=OrbitalWarning)
             orbit.E = radians(-180)
-        # self.assertAlmostEqual(orbit.M, radians(180))
-        # self.assertAlmostEqual(orbit.E, radians(180))
-        # self.assertAlmostEqual(orbit.f, radians(180))
+        self.assertAlmostEqual(orbit.M, radians(180))
+        self.assertAlmostEqual(orbit.E, radians(180))
+        self.assertAlmostEqual(orbit.f, radians(180))
 
     def test_set_f(self):
         # Elliptical trajectory.
@@ -1077,20 +1141,56 @@ class TestOrbitalElements(unittest.TestCase):
         # arg_pe = 270°.
         V = Velocity(-10000, 0, 0)
 
+        orbit.v = V
+        numpy.testing.assert_almost_equal(orbit.r, R)
+        numpy.testing.assert_almost_equal(orbit.v, V)
+        # arg_pe should have rotated around 180°, and M0 to match (so r is in
+        # the same spot as it was before).
+        self.assertAlmostEqual(orbit.arg_pe, radians(270.0))
+        self.assertAlmostEqual(orbit.M0, radians(180.0))
+
+    def test_set_v_hyperbolic(self):
+        RADIUS = 10000000.0
+        R = Position(RADIUS, 0, 0)
+        V = Velocity(0, sqrt(earth.mu / RADIUS), 0)
+        orbit = KeplerianElements(
+            a=RADIUS, e=0.0, i=0.0, raan=0.0, arg_pe=0.0, M0=0.0, body=earth
+        )
+
         def set_v(value):
             orbit.v = value
 
-        # XXX The 'r and v changed' detection logic is triggered in this case,
-        # causing a RuntimeError to be raised. If this was not raised, the
-        # following asserts would be wildly off.
-        self.assertRaises(RuntimeError, set_v, V)
-        # numpy.testing.assert_almost_equal(orbit.r, R)
-        # numpy.testing.assert_almost_equal(orbit.v, V)
-        # arg_pe should have rotated around 180°, and M0 to match (so r is in
-        # the same spot as it was before).
-        # XXX This is incorrectly calculated as 90°.
-        # self.assertAlmostEqual(orbit.arg_pe, radians(270.0))
-        self.assertAlmostEqual(orbit.M0, radians(180.0))
+        # Faster than escape velocity.
+        self.assertRaises(ValueError, set_v, Velocity(0, 10000, 0))
+        # The orbit does not change.
+        numpy.testing.assert_almost_equal(orbit.r, R)
+        numpy.testing.assert_almost_equal(orbit.v, V)
+
+    def test_set_v_large_orbit(self):
+        # Earth's orbit around the Sun, where rounding errors in the position
+        # are larger than for an orbit around a planet.
+        sun = Body(
+            mass=sun_mass,
+            mu=solar_mass_parameter,
+            mean_radius=695700 * kilo,
+            equatorial_radius=695700 * kilo,
+            polar_radius=695700 * kilo,
+        )
+        orbit = KeplerianElements(
+            a=149598023 * kilo,
+            e=0.0167086,
+            i=radians(7.155),
+            raan=radians(348.73936),
+            arg_pe=radians(114.20783),
+            M0=radians(200),
+            body=sun,
+        )
+        R = orbit.r
+        V = orbit.v * 1.01
+
+        orbit.v = V
+        numpy.testing.assert_allclose(orbit.r, R, rtol=1e-12)
+        numpy.testing.assert_allclose(orbit.v, V, rtol=1e-12)
 
     def test_set_n(self):
         # Circular trajectory.

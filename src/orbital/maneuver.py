@@ -532,11 +532,12 @@ class PropagateAnomalyTo(ReprHelperMixin, TimeOperation):
         elif self.key == "M":
             M = self.anomaly
 
-        # Propagate one orbit if destination is 'behind' current state.
-        if M < orbit.M:
+        # Propagate one orbit if destination is 'behind' current state, unless
+        # it is close enough to be the current state with a rounding error.
+        if M < orbit.M - 1e-9:
             M += 2 * pi
 
-        return (M - orbit.M) / orbit.n
+        return max(M - orbit.M, 0) / orbit.n
 
     def __plot__(self, orbit, plotter, next_operation=None):
         orbit.t += self.time_delta(orbit)

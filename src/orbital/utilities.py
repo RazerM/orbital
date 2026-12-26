@@ -4,12 +4,14 @@ from copy import deepcopy
 from math import atan2, floor, fmod, isinf, isnan
 
 import numpy as np
-from numpy import arccos as acos
 from numpy import cos, dot, sin, sqrt
 from numpy.linalg import norm
 from scipy.constants import pi
 
 MAX_ITERATIONS = 100
+
+# Eccentricities and inclinations [rad] smaller than this are treated as zero.
+SMALL_NUMBER = 1e-15
 
 __all__ = [
     "OrbitalWarning",
@@ -84,7 +86,9 @@ def eccentric_anomaly_from_mean(e, M, tolerance=1e-14):
     [1]: http://murison.alpheratz.net/dynamics/twobody/KeplerIterations_summary.pdf
     """
     Mnorm = fmod(M, 2 * pi)
-    E0 = M + (-1 / 2 * e**3 + e + (e**2 + 3 / 2 * cos(M) * e**3) * cos(M)) * sin(M)
+    E0 = Mnorm + (
+        -1 / 2 * e**3 + e + (e**2 + 3 / 2 * cos(Mnorm) * e**3) * cos(Mnorm)
+    ) * sin(Mnorm)
     dE = tolerance + 1
     count = 0
     while dE > tolerance:
@@ -256,7 +260,14 @@ def specific_orbital_energy(position, velocity, mu):
 
 
 def elements_from_state_vector(r, v, mu):
+    # Products of large integers would overflow.
+    r = np.asarray(r, dtype=float)
+    v = np.asarray(v, dtype=float)
+
     h = angular_momentum(r, v)
+    # Rounding errors can stop this from being exactly zero for parallel vectors.
+    if norm(h) <= 1e-15 * norm(r) * norm(v):
+        raise ValueError("Position and velocity must not be zero or parallel.")
     n = node_vector(h)
 
     ev = eccentricity_vector(r, v, mu)
@@ -266,58 +277,34 @@ def elements_from_state_vector(r, v, mu):
     a = -mu / (2 * E)
     e = norm(ev)
 
-    SMALL_NUMBER = 1e-15
-
     # Inclination is the angle between the angular
     # momentum vector and its z component.
-    i = acos(h.z / norm(h))
+    i = atan2(norm(n), h.z)
 
-    if abs(i) < SMALL_NUMBER:
-        # For non-inclined orbits, raan is undefined;
-        # set to zero by convention
-        raan = 0
-        if abs(e) < SMALL_NUMBER:
-            # For circular orbits, place periapsis
-            # at ascending node by convention
-            arg_pe = 0
-        else:
-            # Argument of periapsis is the angle between
-            # eccentricity vector and its x component.
-            arg_pe = acos(ev.x / norm(ev))
-    else:
-        # Right ascension of ascending node is the angle
-        # between the node vector and its x component.
-        raan = acos(n.x / norm(n))
-        if n.y < 0:
-            raan = 2 * pi - raan
+    if i < SMALL_NUMBER or pi - i < SMALL_NUMBER:
+        # For non-inclined orbits, the ascending node is undefined;
+        # place it on the x axis by convention
+        n = XyzVector(1, 0, 0)
 
-        # Argument of periapsis is angle between
-        # node and eccentricity vectors.
-        arg_pe = acos(dot(n, ev) / (norm(n) * norm(ev)))
+    # Right ascension of ascending node is the angle
+    # from the x axis to the node vector.
+    raan = positive_angle(atan2(n.y, n.x))
+
+    # This is 90 degrees ahead of the node vector in the orbital plane, so
+    # that atan2 gives the angle from the node in the direction of motion.
+    n_perpendicular = np.cross(h, n) / norm(h)
 
     if abs(e) < SMALL_NUMBER:
-        if abs(i) < SMALL_NUMBER:
-            # True anomaly is angle between position
-            # vector and its x component.
-            f = acos(r.x / norm(r))
-            if v.x > 0:
-                f = 2 * pi - f
-        else:
-            # True anomaly is angle between node
-            # vector and position vector.
-            f = acos(dot(n, r) / (norm(n) * norm(r)))
-            if dot(n, v) > 0:
-                f = 2 * pi - f
+        # For circular orbits, place periapsis
+        # at ascending node by convention
+        arg_pe = 0
     else:
-        if ev.z < 0:
-            arg_pe = 2 * pi - arg_pe
+        # Argument of periapsis is angle from
+        # node vector to eccentricity vector.
+        arg_pe = positive_angle(atan2(dot(ev, n_perpendicular), dot(ev, n)))
 
-        # True anomaly is angle between eccentricity
-        # vector and position vector.
-        f = acos(dot(ev, r) / (norm(ev) * norm(r)))
-
-        if dot(r, v) < 0:
-            f = 2 * pi - f
+    # True anomaly is angle from periapsis to position vector.
+    f = positive_angle(atan2(dot(r, n_perpendicular), dot(r, n)) - arg_pe)
 
     return OrbitalElements(a=a, e=e, i=i, raan=raan, arg_pe=arg_pe, f=f)
 
@@ -366,6 +353,15 @@ def mod(x, y):
 
     n = floor(x / y)
     return x - n * y
+
+
+def positive_angle(angle):
+    """Return the equivalent angle from 0 up to, but not including, 2*pi [rad].
+
+    A rounding error just below zero gives 0, instead of almost 2*pi.
+    """
+    angle = mod(angle, 2 * pi)
+    return 0.0 if 2 * pi - angle < 1e-14 else angle
 
 
 def divmod(x, y):

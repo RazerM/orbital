@@ -26,6 +26,9 @@ def docs(session: nox.Session) -> None:
         f"{temp_dir}/doctrees",
         "docs",
         "docs/_build/html",
+        # Lets towncrier print any character in the changelog on Windows. This is
+        # the default from Python 3.15.
+        env={"PYTHONUTF8": "1"},
     )
 
 
