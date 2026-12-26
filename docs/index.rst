@@ -13,6 +13,7 @@ Contents:
 
    installation
    examples
+   coordinates
    modules
    changelog
 
