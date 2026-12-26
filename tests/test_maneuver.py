@@ -1,5 +1,6 @@
 import unittest
 
+import numpy.testing
 from numpy import radians
 from scipy.constants import kilo, mega, pi
 
@@ -169,6 +170,20 @@ class TestOperation(unittest.TestCase):
         self.assertAlmostEqual(old_position.y, self.LEO.r.y)
         self.assertAlmostEqual(old_position.z, self.LEO.r.z)
         self.assertAlmostEqual(old_time, self.LEO.t)
+
+    def test_set_pericenter_here_with_arg_pe(self):
+        orbit = KeplerianElements(
+            a=7 * mega, i=radians(28.5), arg_pe=radians(60), body=earth
+        )
+        orbit.propagate_anomaly_to(M=radians(135))
+        old_position = orbit.r
+        orbit.apply_maneuver(SetPericenterHere())
+        self.assertAlmostEqual(orbit.arg_pe, radians(195))
+        numpy.testing.assert_almost_equal(orbit.r, old_position)
+
+        # Advancing by one period recomputes M from M0 and must return here.
+        orbit.t += orbit.T
+        numpy.testing.assert_almost_equal(orbit.r, old_position)
 
 
 class TestManeuver(unittest.TestCase):

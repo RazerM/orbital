@@ -661,10 +661,14 @@ class SetPericenterHere(ReprHelperMixin, Operation):
 
     def __apply__(self, orbit):
         """Assumptions: orbit is circular"""
-        orbit.arg_pe = orbit.f
+        orbit.arg_pe = ou.mod(orbit.arg_pe + orbit.f, 2 * pi)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             orbit.f = 0
+
+        # Keep M0 consistent with the new M so later changes to t or epoch do
+        # not move the satellite.
+        orbit.M0 = ou.mod(orbit.M - orbit.n * orbit.t, 2 * pi)
 
     def __plot__(self, orbit, plotter, next_operation=None):
         self.__apply__(orbit)
