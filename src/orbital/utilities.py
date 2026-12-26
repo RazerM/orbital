@@ -4,7 +4,6 @@ from copy import deepcopy
 from math import atan2, floor, fmod, isinf, isnan
 
 import numpy as np
-from numpy import arccos as acos
 from numpy import cos, dot, sin, sqrt
 from numpy.linalg import norm
 from scipy.constants import pi
@@ -278,9 +277,9 @@ def elements_from_state_vector(r, v, mu):
 
     # Inclination is the angle between the angular
     # momentum vector and its z component.
-    i = acos(h.z / norm(h))
+    i = atan2(norm(n), h.z)
 
-    if abs(i) < SMALL_NUMBER or abs(i - pi) < SMALL_NUMBER:
+    if i < SMALL_NUMBER or pi - i < SMALL_NUMBER:
         # For non-inclined orbits, the ascending node is undefined;
         # place it on the x axis by convention
         n = XyzVector(1, 0, 0)

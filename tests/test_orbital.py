@@ -785,26 +785,24 @@ class TestOrbitalElements(unittest.TestCase):
         self.assertAlmostEqual(orbit.t, 0.0)
 
     def test_from_state_vector_elliptical_almost_flat(self):
-        # Elliptical orbit, at periapsis, arg_pe = 90°.
+        # Elliptical orbit, at periapsis, arg_pe = 270°.
         # Almost zero inclination, but Z is very slightly negative.
         # Regression test for https://github.com/RazerM/orbital/issues/44
-        # The issue is that the inclination is so small, it is considered to be
-        # a non-inclined case, but the eccentricity vector's Z coordinate is
-        # very slightly negative, which would flip arg_pe erroneously.
+        # The issue is that the inclination is so small, acos would return 0,
+        # but the eccentricity vector's Z coordinate is very slightly negative,
+        # which would flip arg_pe erroneously.
         R = Position(0, 2500000, -0.01)
         V = Velocity(-16703.901013, 0, 0)
 
         orbit = KeplerianElements.from_state_vector(R, V, body=earth)
-        numpy.testing.assert_almost_equal(orbit.r, R, decimal=2)
-        numpy.testing.assert_almost_equal(orbit.v, V, decimal=2)
+        numpy.testing.assert_almost_equal(orbit.r, R)
+        numpy.testing.assert_almost_equal(orbit.v, V)
         self.assertAlmostEqual(orbit.a, 10000000.0, places=2)
         self.assertAlmostEqual(orbit.e, 0.75)
-        self.assertAlmostEqual(orbit.i, 0.0)
-        # The absolute value of raan and arg_pe doesn't matter, because i is
-        # small. All that matters is that they are 90° apart.
-        # The current implementation always sets raan = 0 when i is small.
-        self.assertAlmostEqual(orbit.raan, 0.0)
-        self.assertAlmostEqual(orbit.arg_pe, radians(90.0))
+        self.assertAlmostEqual(orbit.i, 0.01 / 2500000, places=15)
+        # The ascending node is at -X, and periapsis is 270° further on.
+        self.assertAlmostEqual(orbit.raan, radians(180.0))
+        self.assertAlmostEqual(orbit.arg_pe, radians(270.0))
         self.assertAlmostEqual(orbit.M0, 0.0)
         self.assertAlmostEqual(orbit.t, 0.0)
 
