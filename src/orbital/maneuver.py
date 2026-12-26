@@ -349,7 +349,7 @@ class SetPericenterAltitudeTo(ReprHelperMixin, ImpulseOperation):
             else:
                 f2 = pi + 2 * pi
 
-        plotter._plot_orbit(orbit, f1=0, f2=f2, label=label)
+        plotter._plot_orbit(orbit, f1=pi, f2=f2, label=label)
 
     def velocity_delta(self, orbit):
         with saved_state(orbit):
@@ -405,7 +405,7 @@ class ChangePericenterBy(ReprHelperMixin, ImpulseOperation):
             else:
                 f2 = pi + 2 * pi
 
-        plotter._plot_orbit(orbit, f1=0, f2=f2, label=label)
+        plotter._plot_orbit(orbit, f1=pi, f2=f2, label=label)
 
     def velocity_delta(self, orbit):
         with saved_state(orbit):
