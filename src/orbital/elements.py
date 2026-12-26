@@ -6,6 +6,7 @@ import sgp4.io
 import sgp4.propagation
 from astropy import time
 from numpy import arctan, cos, degrees, sin, sqrt
+from numpy.linalg import norm
 from represent import autorepr
 from scipy.constants import kilo, pi
 from sgp4.earth_gravity import wgs72
@@ -328,9 +329,9 @@ class KeplerianElements:
 
         # Now check that the computed properties for position and velocity are
         # reasonably close to the inputs.
-        # 1e-4 is a large uncertainty, but we don't want to throw an error
-        # within small differences (e.g. 1e-4 m is 0.1 mm)
-        if (abs(self.v - v) > 1e-4).any() or (abs(self.r - r) > 1e-4).any():
+        # Rounding errors grow with the size of the orbit, so the tolerance is
+        # relative (e.g. 7 mm for a low Earth orbit).
+        if norm(self.v - v) > 1e-9 * norm(v) or norm(self.r - r) > 1e-9 * norm(r):
             raise RuntimeError(
                 "Failed to set orbital elements for velocity. Please file a bug"
                 " report at https://github.com/RazerM/orbital/issues"

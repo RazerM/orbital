@@ -10,6 +10,8 @@ from numpy.linalg import norm
 from scipy.constants import kilo
 
 from orbital import KeplerianElements, earth, venus
+from orbital.bodies import Body
+from orbital.constants import solar_mass_parameter, sun_mass
 from orbital.utilities import ConvergenceError, OrbitalWarning, Position, Velocity
 
 J2000 = time.Time("J2000", scale="utc")
@@ -1163,6 +1165,32 @@ class TestOrbitalElements(unittest.TestCase):
         # The orbit does not change.
         numpy.testing.assert_almost_equal(orbit.r, R)
         numpy.testing.assert_almost_equal(orbit.v, V)
+
+    def test_set_v_large_orbit(self):
+        # Earth's orbit around the Sun, where rounding errors in the position
+        # are larger than for an orbit around a planet.
+        sun = Body(
+            mass=sun_mass,
+            mu=solar_mass_parameter,
+            mean_radius=695700 * kilo,
+            equatorial_radius=695700 * kilo,
+            polar_radius=695700 * kilo,
+        )
+        orbit = KeplerianElements(
+            a=149598023 * kilo,
+            e=0.0167086,
+            i=radians(7.155),
+            raan=radians(348.73936),
+            arg_pe=radians(114.20783),
+            M0=radians(200),
+            body=sun,
+        )
+        R = orbit.r
+        V = orbit.v * 1.01
+
+        orbit.v = V
+        numpy.testing.assert_allclose(orbit.r, R, rtol=1e-12)
+        numpy.testing.assert_allclose(orbit.v, V, rtol=1e-12)
 
     def test_set_n(self):
         # Circular trajectory.
