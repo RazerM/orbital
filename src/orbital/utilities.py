@@ -257,6 +257,9 @@ def specific_orbital_energy(position, velocity, mu):
 
 def elements_from_state_vector(r, v, mu):
     h = angular_momentum(r, v)
+    # Rounding errors can stop this from being exactly zero for parallel vectors.
+    if norm(h) <= 1e-15 * norm(r) * norm(v):
+        raise ValueError("Position and velocity must not be zero or parallel.")
     n = node_vector(h)
 
     ev = eccentricity_vector(r, v, mu)

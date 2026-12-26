@@ -158,10 +158,21 @@ class KeplerianElements:
             ref_epoch=ref_epoch,
         )
 
+    @staticmethod
+    def _elements_from_state_vector(r, v, body):
+        elements = elements_from_state_vector(r, v, body.mu)
+        # This is written so that nan is also rejected. Rounding errors can make
+        # the eccentricity of a parabolic orbit slightly less than 1.
+        if not (elements.a > 0 and elements.e < 1 - 1e-15):
+            raise ValueError(
+                "Position and velocity must be for a circular or elliptical orbit."
+            )
+        return elements
+
     @classmethod
     def from_state_vector(cls, r, v, body, ref_epoch=J2000):
         """Create orbit from given state vector."""
-        elements = elements_from_state_vector(r, v, body.mu)
+        elements = cls._elements_from_state_vector(r, v, body)
 
         self = cls(
             a=elements.a,
@@ -309,7 +320,7 @@ class KeplerianElements:
         variables to set the 6 orbital elements.
         """
         r, v = self.r, value
-        elements = elements_from_state_vector(r, v, self.body.mu)
+        elements = self._elements_from_state_vector(r, v, self.body)
         self._a = elements.a
         self.e = elements.e
         self.i = elements.i

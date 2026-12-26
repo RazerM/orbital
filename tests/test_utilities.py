@@ -52,3 +52,13 @@ class TestUtilities(unittest.TestCase):
                 fmod(E, tau),
                 msg=f"Case #{i:d}: ({e:f}, {E:f})",
             )
+
+    def test_elements_from_state_vector_parallel(self):
+        # Moving straight up, where a rounding error makes the angular momentum
+        # slightly more than zero.
+        R = utilities.Position(3000000, 5000000, 7000000)
+        V = utilities.Velocity(300.3, 500.5, 700.7)
+
+        self.assertRaises(
+            ValueError, utilities.elements_from_state_vector, R, V, mu=3.986004418e14
+        )

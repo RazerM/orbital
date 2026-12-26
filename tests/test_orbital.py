@@ -655,15 +655,37 @@ class TestOrbitalElements(unittest.TestCase):
         R = Position(0, 0, 0)
         V = Velocity(0, 0, 0)
 
-        # This case currently violates an assertion due to internal values being
-        # NaN.
-        # XXX An AssertionError indicates an unexpected case. This should
-        # probably be explicitly detected and raise another kind of error.
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", category=RuntimeWarning)
-            self.assertRaises(
-                AssertionError, KeplerianElements.from_state_vector, R, V, body=earth
-            )
+        self.assertRaises(
+            ValueError, KeplerianElements.from_state_vector, R, V, body=earth
+        )
+
+    def test_from_state_vector_hyperbolic(self):
+        # Faster than escape velocity.
+        R = Position(10000000, 0, 0)
+        V = Velocity(0, 10000, 0)
+
+        self.assertRaises(
+            ValueError, KeplerianElements.from_state_vector, R, V, body=earth
+        )
+
+    def test_from_state_vector_parabolic(self):
+        # Escape velocity. With this radius, a rounding error makes e slightly
+        # less than 1.
+        RADIUS = 14000000.0
+        R = Position(RADIUS, 0, 0)
+        V = Velocity(0, sqrt(2 * earth.mu / RADIUS), 0)
+
+        self.assertRaises(
+            ValueError, KeplerianElements.from_state_vector, R, V, body=earth
+        )
+
+    def test_from_state_vector_nan(self):
+        R = Position(10000000, 0, 0)
+        V = Velocity(0, float("nan"), 0)
+
+        self.assertRaises(
+            ValueError, KeplerianElements.from_state_vector, R, V, body=earth
+        )
 
     def test_from_state_vector_circular_retrograde(self):
         # Circular orbit, retrograde.
@@ -825,8 +847,6 @@ class TestOrbitalElements(unittest.TestCase):
         # List of (r, v) pairs.
         # XXX Commented-out cases are failing.
         CASES = [
-            # Zero.
-            # (Position(0, 0, 0), Velocity(0, 0, 0)),
             # Circular flat, prograde.
             (Position(10000000, 0, 0), Velocity(0, 6313.4811435530555, 0)),
             # Circular flat, f > 180°.
@@ -1091,6 +1111,23 @@ class TestOrbitalElements(unittest.TestCase):
         # XXX This is incorrectly calculated as 90°.
         # self.assertAlmostEqual(orbit.arg_pe, radians(270.0))
         self.assertAlmostEqual(orbit.M0, radians(180.0))
+
+    def test_set_v_hyperbolic(self):
+        RADIUS = 10000000.0
+        R = Position(RADIUS, 0, 0)
+        V = Velocity(0, sqrt(earth.mu / RADIUS), 0)
+        orbit = KeplerianElements(
+            a=RADIUS, e=0.0, i=0.0, raan=0.0, arg_pe=0.0, M0=0.0, body=earth
+        )
+
+        def set_v(value):
+            orbit.v = value
+
+        # Faster than escape velocity.
+        self.assertRaises(ValueError, set_v, Velocity(0, 10000, 0))
+        # The orbit does not change.
+        numpy.testing.assert_almost_equal(orbit.r, R)
+        numpy.testing.assert_almost_equal(orbit.v, V)
 
     def test_set_n(self):
         # Circular trajectory.
