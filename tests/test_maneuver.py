@@ -13,6 +13,7 @@ from orbital.maneuver import (
     SetPericenterHere,
     SetPericenterRadiusTo,
 )
+from orbital.utilities import Position, Velocity
 
 
 class TestOperation(unittest.TestCase):
@@ -187,3 +188,20 @@ class TestManeuver(unittest.TestCase):
         self.assertAlmostEqual(orbit.pericenter_radius, old_pericenter_radius)
         self.assertAlmostEqual(orbit.i, radians(28.5))
         self.assertAlmostEqual(orbit.arg_pe, radians(60))
+
+    def test_change_apsides_at_apsides(self):
+        # The burn is at the current position, but a rounding error in the true
+        # anomaly can put that slightly behind the orbit.
+        # At periapsis.
+        R = Position(4000000, 7000000, 0)
+        V = Velocity(-8050, 4600, 0)
+        orbit = KeplerianElements.from_state_vector(R, V, body=earth)
+        orbit.apply_maneuver(Maneuver.change_apocenter_by(100 * kilo))
+        self.assertAlmostEqual(orbit.t, 0.0)
+
+        # At apoapsis.
+        R = Position(5000000, 6000000, 0)
+        V = Velocity(-5400, 4500, 0)
+        orbit = KeplerianElements.from_state_vector(R, V, body=earth)
+        orbit.apply_maneuver(Maneuver.change_pericenter_by(100 * kilo))
+        self.assertAlmostEqual(orbit.t, 0.0)
