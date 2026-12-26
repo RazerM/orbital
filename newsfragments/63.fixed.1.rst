@@ -1,0 +1,1 @@
+Fixed :meth:`KeplerianElements.propagate_anomaly_by() <orbital.elements.KeplerianElements.propagate_anomaly_by>` and ``PropagateAnomalyBy`` advancing by the wrong amount for true or eccentric anomaly on eccentric orbits.

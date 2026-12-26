@@ -1,7 +1,8 @@
 import unittest
+from math import floor
 
 import numpy.testing
-from numpy import radians
+from numpy import radians, sin
 from scipy.constants import kilo, mega, pi
 
 from orbital import KeplerianElements, Maneuver, earth
@@ -159,6 +160,22 @@ class TestOperation(unittest.TestCase):
         self.assertAlmostEqual(self.LEO.t, self.LEO.T * 7)
         self.LEO.propagate_anomaly_to(E=pi)
         self.assertAlmostEqual(self.LEO.t, self.LEO.T * 7.5)
+
+    def test_propagation_by_anomaly_of_eccentric_orbit(self):
+        for start in (0, 1, pi, 5):
+            for delta in (0, 1, 4, 2 * pi + 1, -1):
+                for anomaly in ("M", "E", "f"):
+                    orbit = KeplerianElements(a=20 * mega, e=0.5, body=earth)
+                    orbit.propagate_anomaly_to(**{anomaly: start})
+                    old_time = orbit.t
+                    orbit.propagate_anomaly_by(**{anomaly: delta})
+                    change = getattr(orbit, anomaly) - start - delta
+                    self.assertAlmostEqual(sin(change / 2), 0)
+
+                    # Check that the elapsed time includes the right number of
+                    # whole orbits.
+                    orbits = (orbit.t - old_time) / orbit.T
+                    self.assertEqual(floor(orbits), floor(delta / (2 * pi)))
 
     def test_set_pericenter_here(self):
         self.LEO.propagate_anomaly_to(M=radians(135))
