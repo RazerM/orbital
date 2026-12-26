@@ -188,7 +188,17 @@ class KeplerianElements:
 
     @classmethod
     def from_tle(cls, line1, line2, body):
-        """Create object by parsing TLE using SGP4."""
+        """Create an orbit from a two-line element set (TLE) using SGP4.
+
+        Runs SGP4 at the TLE's epoch and builds the osculating Keplerian orbit
+        from that position and velocity. Because a TLE stores mean elements
+        averaged for SGP4, the resulting elements differ from the numbers in
+        the TLE.
+
+        Away from the epoch, propagation follows an unperturbed Keplerian orbit
+        and drifts from SGP4. To predict positions from a TLE, use the ``sgp4``
+        package directly.
+        """
 
         # Get state vector at TLE epoch
         sat = sgp4.io.twoline2rv(line1, line2, wgs72)
