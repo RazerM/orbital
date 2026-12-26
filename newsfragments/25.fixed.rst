@@ -1,0 +1,1 @@
+:meth:`KeplerianElements.from_state_vector() <orbital.elements.KeplerianElements.from_state_vector>` and ``elements_from_state_vector()`` now return the correct angles for circular and non-inclined orbits.
