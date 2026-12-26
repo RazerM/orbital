@@ -5,6 +5,7 @@ This implementation was inspired by poliastro (c) 2012 Juan Luis Cano (BSD Licen
 
 # encoding: utf-8
 from copy import copy
+from itertools import pairwise
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -38,7 +39,7 @@ def plot2d(orbit, title="", maneuver=None, animate=False, speedup=5000):
     """Convenience function to 2D plot orbit in a new figure."""
     plotter = Plotter2D()
     if animate:
-        return plotter.animate(orbit, title=title, speedup=speedup)
+        return plotter.animate(orbit, title=title, maneuver=maneuver, speedup=speedup)
     else:
         plotter.plot(orbit, title=title, maneuver=maneuver)
 
@@ -47,7 +48,7 @@ def plot3d(orbit, title="", maneuver=None, animate=False, speedup=5000):
     """Convenience function to 3D plot orbit in a new figure."""
     plotter = Plotter3D()
     if animate:
-        return plotter.animate(orbit, title=title, speedup=speedup)
+        return plotter.animate(orbit, title=title, maneuver=maneuver, speedup=speedup)
     else:
         plotter.plot(orbit, title=title, maneuver=maneuver)
 
@@ -63,6 +64,45 @@ def _keep_animation(fig, ani):
     with the figure until the figure is closed.
     """
     fig.canvas.mpl_connect("close_event", lambda event: ani)
+
+
+def _animate(fig, move_position, orbit, maneuver, speedup):
+    """Build and attach a Matplotlib animation of an orbit or maneuver.
+
+    Without a maneuver, animates one period of the orbit. With a maneuver,
+    animates one period of the initial orbit, each timed leg of the maneuver,
+    and one period of the final orbit before repeating.
+    """
+    laps = [(copy(orbit), orbit.T)]
+    if maneuver is not None:
+        final_orbit = copy(orbit)
+        states = final_orbit.apply_maneuver(maneuver, iter=True, copy=True)
+        orbits = [*(current_orbit for current_orbit, _ in states), final_orbit]
+        for current_orbit, next_orbit in pairwise(orbits):
+            # Skip instantaneous operations, which have no duration to animate.
+            if next_orbit.t > current_orbit.t:
+                laps.append((current_orbit, next_orbit.t - current_orbit.t))
+        laps.append((final_orbit, final_orbit.T))
+
+    frames_per_second = 30
+    frames = [
+        (current_orbit, t)
+        for current_orbit, duration in laps
+        for t in current_orbit.t + np.arange(0, duration, speedup / frames_per_second)
+    ]
+
+    def animate(frame):
+        current_orbit, t = frame
+        current_orbit.t = t
+        move_position(current_orbit)
+
+    # blit=True causes an error on OS X, disable for now.
+    ani = animation.FuncAnimation(
+        fig, animate, frames, interval=1000 / frames_per_second, blit=False
+    )
+    _keep_animation(fig, ani)
+
+    return ani
 
 
 class _OrbitLine3D(Line3D):
@@ -162,33 +202,21 @@ class Plotter2D:
             self.axes.legend()
         self.axes.set_title(title)
 
-    def animate(self, orbit, speedup=5000, title=""):
-        # Copy orbit, because it will be modified in the animation callback.
-        orbit = copy(orbit)
+    def animate(self, orbit, speedup=5000, title="", maneuver=None):
+        self.plot(orbit, title=title, maneuver=maneuver)
+        if maneuver is not None:
+            self.pos_dot = self._plot_position(orbit, label="Current position")
+            # Pin the legend so Matplotlib does not recompute "best" placement
+            # on every frame, which is slow in 3D and can move the legend.
+            self.axes.legend(loc="lower right")
 
-        self.plot(orbit)
         pqw = self._pqw
 
-        time_per_orbit = orbit.T / speedup
-        interval = 1000 / 30
-        times = np.linspace(orbit.t, orbit.t + orbit.T, int(time_per_orbit * 30))
-
-        def animate(i):
-            orbit.t = times[i - 1]
-            x, y, _ = self._perifocal_coords(orbit, orbit.f, pqw)
+        def move_position(current_orbit):
+            x, y, _ = self._perifocal_coords(current_orbit, current_orbit.f, pqw)
             self.pos_dot.set_data([x], [y])
 
-            return self.pos_dot
-
-        self.axes.set_title(title)
-
-        # blit=True causes an error on OS X, disable for now.
-        ani = animation.FuncAnimation(
-            self.fig, animate, len(times), interval=interval, blit=False
-        )
-        _keep_animation(self.fig, ani)
-
-        return ani
+        return _animate(self.fig, move_position, orbit, maneuver, speedup)
 
     @classmethod
     def _perifocal_coords(cls, orbit, f, pqw):
@@ -297,39 +325,20 @@ class Plotter3D:
 
         self._force_aspect()
 
-    def animate(self, orbit, speedup=5000, title=""):
-        # Copy orbit, because it will be modified in the animation callback.
-        orbit = copy(orbit)
+    def animate(self, orbit, speedup=5000, title="", maneuver=None):
+        self.plot(orbit, title=title, maneuver=maneuver)
+        if maneuver is not None:
+            self.pos_dot = self._plot_position(orbit, label="Current position")
+            # Pin the legend so Matplotlib does not recompute "best" placement
+            # on every frame, which is slow in 3D and can move the legend.
+            self.axes.legend(loc="upper right")
 
-        self.plot(orbit)
-
-        def fpos(f):
-            U, _, _ = uvw_from_elements(orbit.i, orbit.raan, orbit.arg_pe, f)
-            pos = orbit_radius(orbit.a, orbit.e, f) * U
-            pos /= kilo
-            return pos[0], pos[1], pos[2]
-
-        time_per_orbit = orbit.T / speedup
-        interval = 1000 / 30
-        times = np.linspace(orbit.t, orbit.t + orbit.T, int(time_per_orbit * 30))
-
-        def animate(i):
-            orbit.t = times[i - 1]
-            x, y, z = fpos(orbit.f)
+        def move_position(current_orbit):
+            x, y, z = self._xyz_coords(current_orbit, current_orbit.f)
             self.pos_dot.set_data([x], [y])
             self.pos_dot.set_3d_properties([z])
 
-            return self.pos_dot
-
-        self.axes.set_title(title)
-
-        # blit=True causes an error on OS X, disable for now.
-        ani = animation.FuncAnimation(
-            self.fig, animate, len(times), interval=interval, blit=False
-        )
-        _keep_animation(self.fig, ani)
-
-        return ani
+        return _animate(self.fig, move_position, orbit, maneuver, speedup)
 
     @staticmethod
     def _xyz_coords(orbit, f):
