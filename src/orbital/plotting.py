@@ -45,6 +45,16 @@ def plot3d(orbit, title="", maneuver=None, animate=False, speedup=5000):
 plot = plot2d
 
 
+def _keep_animation(fig, ani):
+    """Tie an animation's lifetime to its figure.
+
+    Matplotlib stops an animation as soon as no references to it remain.
+    Registering a close-event callback that captures ``ani`` keeps it alive
+    with the figure until the figure is closed.
+    """
+    fig.canvas.mpl_connect("close_event", lambda event: ani)
+
+
 class Plotter2D:
     """2D Plotter
 
@@ -117,6 +127,7 @@ class Plotter2D:
         ani = animation.FuncAnimation(
             self.fig, animate, len(times), interval=interval, blit=False
         )
+        _keep_animation(self.fig, ani)
 
         return ani
 
@@ -243,6 +254,7 @@ class Plotter3D:
         ani = animation.FuncAnimation(
             self.fig, animate, len(times), interval=interval, blit=False
         )
+        _keep_animation(self.fig, ani)
 
         return ani
 

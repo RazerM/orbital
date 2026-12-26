@@ -2,6 +2,9 @@
 Plotting
 ========
 
+Jupyter displays figures automatically. When running these examples in a script, call
+``matplotlib.pyplot.show()`` after plotting to display the figures.
+
 .. code:: python
 
     from numpy import radians
@@ -41,10 +44,8 @@ Animation
 .. image:: anim2d.gif
 .. code:: python
 
-    plot3d(molniya1, title='Molniya 2', animate=True)
-.. raw:: html
-
-    <img class="gfyitem" data-id="HandyKeyHorsefly" />
+    plot3d(molniya, title='Molniya 2', animate=True)
+.. image:: anim3d.gif
 
 Maneuvers
 ---------
