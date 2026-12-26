@@ -13,11 +13,17 @@ from matplotlib.lines import Line2D
 from matplotlib.patches import Circle
 from mpl_toolkits.mplot3d import proj3d
 from mpl_toolkits.mplot3d.art3d import Line3D
-from numpy import cos, sin
+from numpy import arctan2, cos, dot, sin
 from numpy.linalg import norm
 from scipy.constants import kilo, pi
 
-from .utilities import lookahead, orbit_radius, saved_state, uvw_from_elements
+from .utilities import (
+    SMALL_NUMBER,
+    lookahead,
+    orbit_radius,
+    saved_state,
+    uvw_from_elements,
+)
 
 __all__ = [
     "Plotter2D",
@@ -132,6 +138,9 @@ class Plotter2D:
         self.points_per_rad = num_points / (2 * pi)
 
     def plot(self, orbit, maneuver=None, title=""):
+        # Perifocal unit vectors (p, q, w) defining the plot's reference axes.
+        self._pqw = uvw_from_elements(orbit.i, orbit.raan, orbit.arg_pe, f=0)
+
         self._plot_body(orbit)
 
         if maneuver is None:
@@ -158,13 +167,7 @@ class Plotter2D:
         orbit = copy(orbit)
 
         self.plot(orbit)
-
-        p = orbit.a * (1 - orbit.e**2)
-
-        def fpos(f):
-            pos = np.array([cos(f), sin(f), 0 * f]) * p / (1 + orbit.e * cos(f))
-            pos /= kilo
-            return pos
+        pqw = self._pqw
 
         time_per_orbit = orbit.T / speedup
         interval = 1000 / 30
@@ -172,7 +175,7 @@ class Plotter2D:
 
         def animate(i):
             orbit.t = times[i - 1]
-            x, y, _ = fpos(orbit.f)
+            x, y, _ = self._perifocal_coords(orbit, orbit.f, pqw)
             self.pos_dot.set_data([x], [y])
 
             return self.pos_dot
@@ -187,12 +190,26 @@ class Plotter2D:
 
         return ani
 
-    @staticmethod
-    def _perifocal_coords(orbit, f):
-        p = orbit.a * (1 - orbit.e**2)
-        pos = np.array([cos(f), sin(f), 0 * f]) * p / (1 + orbit.e * cos(f))
+    @classmethod
+    def _perifocal_coords(cls, orbit, f, pqw):
+        angle = cls._periapsis_angle(orbit, pqw) + f
+        pos = np.array([cos(angle), sin(angle), 0 * f])
+        pos *= orbit_radius(orbit.a, orbit.e, f)
         pos /= kilo
         return pos
+
+    @staticmethod
+    def _periapsis_angle(orbit, pqw):
+        """Return the angle in the plot from the p axis to the orbit's periapsis."""
+        p, q, w = pqw
+        periapsis, _, normal = uvw_from_elements(orbit.i, orbit.raan, orbit.arg_pe, f=0)
+
+        # Rotate the orbit's plane into the plot's plane about their line of
+        # intersection so points along the inclination-change node stay fixed.
+        turn = dot(periapsis, w) / max(1 + dot(normal, w), SMALL_NUMBER)
+        periapsis = periapsis - turn * (normal + w)
+
+        return arctan2(dot(periapsis, q), dot(periapsis, p))
 
     def _plot_orbit(self, orbit, f1=0, f2=2 * pi, label=None):
         if f2 < f1:
@@ -201,7 +218,7 @@ class Plotter2D:
         num_points = self.points_per_rad * (f2 - f1)
         f = np.linspace(f1, f2, int(num_points))
 
-        pos = self._perifocal_coords(orbit, f)
+        pos = self._perifocal_coords(orbit, f, self._pqw)
 
         self.axes.plot(pos[0, :], pos[1, :], "--", linewidth=1, label=label)
 
@@ -209,7 +226,7 @@ class Plotter2D:
         if f is None:
             f = orbit.f
 
-        pos = self._perifocal_coords(orbit, f)
+        pos = self._perifocal_coords(orbit, f, self._pqw)
 
         if propagated:
             if label is not None:

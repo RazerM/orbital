@@ -4,11 +4,14 @@ import weakref
 
 import matplotlib.pyplot as plt
 import numpy as np
+import numpy.testing
+from numpy import cos, sin
 from scipy.constants import kilo, mega, pi
 
 from orbital import KeplerianElements, Maneuver, earth, plot2d, plot3d
 from orbital.maneuver import (
     ChangePericenterBy,
+    PropagateAnomalyBy,
     PropagateAnomalyTo,
     SetPericenterAltitudeTo,
     SetPericenterRadiusTo,
@@ -89,3 +92,27 @@ class TestPlotting(unittest.TestCase):
             self.assertTrue((transfer.get_ydata()[1:-1] < 0).all())
 
             plt.close()
+
+    def test_2d_maneuver_positions(self):
+        # All maneuver orbits are drawn in the initial orbit's perifocal axes,
+        # so positions keep their angles relative to the initial periapsis.
+        orbit = KeplerianElements(a=7 * mega, i=1, raan=1, arg_pe=1, M0=1, body=earth)
+        maneuver = Maneuver.hohmann_transfer_to_radius(14 * mega) + Maneuver(
+            PropagateAnomalyBy(M=pi / 2)
+        )
+        plot2d(orbit, maneuver=maneuver)
+
+        for label, radius, angle in (
+            ("Pericenter set here", 7 * mega, 1),
+            ("Propagated position 1", 14 * mega, 1 + pi),
+            ("Propagated position 2", 14 * mega, 1 + 3 * pi / 2),
+        ):
+            (position,) = (
+                line for line in plt.gca().lines if line.get_label() == label
+            )
+            numpy.testing.assert_almost_equal(
+                position.get_xydata()[0],
+                [radius * cos(angle) / kilo, radius * sin(angle) / kilo],
+            )
+
+        plt.close()
