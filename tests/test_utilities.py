@@ -1,5 +1,4 @@
-import math
-from math import fmod, radians, tau
+from math import fmod, inf, isnan, nan, radians, tau
 
 import pytest
 
@@ -7,40 +6,51 @@ from orbital import utilities
 from orbital.utilities import mod, positive_angle
 
 
-def test_mod():
-    # These test cases are taken and modified from Python's fmod test cases.
-    nan = float("NaN")
-    inf = float("Inf")
-    ninf = float("-Inf")
-    assert math.isnan(mod(nan, 1.0))
-    assert math.isnan(mod(1.0, nan))
-    assert math.isnan(mod(nan, nan))
-    assert mod(1.0, 0.0) == 1.0
-    with pytest.raises(ValueError, match="math domain error"):
-        mod(inf, 1.0)
-    with pytest.raises(ValueError, match="math domain error"):
-        mod(ninf, 1.0)
-    with pytest.raises(ValueError, match="math domain error"):
-        mod(inf, 0.0)
-    assert mod(3.0, inf) == 3.0
-    assert mod(-3.0, inf) == -3.0
-    assert mod(3.0, ninf) == 3.0
-    assert mod(-3.0, ninf) == -3.0
-    assert mod(0.0, 3.0) == 0.0
-    assert mod(0.0, ninf) == 0.0
+# These test cases are taken and modified from Python's fmod test cases.
+@pytest.mark.parametrize(
+    ("x", "y", "expected"),
+    [
+        (1.0, 0.0, 1.0),
+        (3.0, inf, 3.0),
+        (-3.0, inf, -3.0),
+        (3.0, -inf, 3.0),
+        (-3.0, -inf, -3.0),
+        (0.0, 3.0, 0.0),
+        (0.0, -inf, 0.0),
+    ],
+)
+def test_mod(x, y, expected):
+    assert mod(x, y) == expected
 
 
-def test_positive_angle():
-    assert positive_angle(0.0) == 0.0
-    assert positive_angle(1.0) == 1.0
-    assert positive_angle(-1.0) == tau - 1.0
-    assert positive_angle(tau) == 0.0
-    # Rounding errors do not wrap around.
-    assert positive_angle(-1e-17) == 0.0
-    assert positive_angle(-1e-15) == 0.0
-    # Small angles are otherwise kept.
-    assert positive_angle(1e-15) == 1e-15
-    assert positive_angle(-1e-9) == pytest.approx(tau - 1e-9, abs=5e-15)
+@pytest.mark.parametrize(("x", "y"), [(nan, 1.0), (1.0, nan), (nan, nan)])
+def test_mod_nan(x, y):
+    assert isnan(mod(x, y))
+
+
+@pytest.mark.parametrize(("x", "y"), [(inf, 1.0), (-inf, 1.0), (inf, 0.0)])
+def test_mod_infinite_x(x, y):
+    with pytest.raises(ValueError, match="math domain error"):
+        mod(x, y)
+
+
+@pytest.mark.parametrize(
+    ("angle", "expected"),
+    [
+        (0.0, 0.0),
+        (1.0, 1.0),
+        (-1.0, tau - 1.0),
+        (tau, 0.0),
+        # Rounding errors do not wrap around.
+        (-1e-17, 0.0),
+        (-1e-15, 0.0),
+        # Small angles are otherwise kept.
+        (1e-15, 1e-15),
+        (-1e-9, pytest.approx(tau - 1e-9, abs=5e-15)),
+    ],
+)
+def test_positive_angle(angle, expected):
+    assert positive_angle(angle) == expected
 
 
 @pytest.mark.parametrize(

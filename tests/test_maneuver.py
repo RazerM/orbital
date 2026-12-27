@@ -26,104 +26,58 @@ def leo():
     return KeplerianElements.with_altitude(200 * kilo, body=earth)
 
 
-def test_set_apside_radii(leo):
-    set_apocenter = SetApocenterRadiusTo(7 * mega)
+def apply_maneuver(orbit, operation):
+    orbit.apply_maneuver(operation)
 
+
+def add_velocity_delta(orbit, operation):
+    orbit.v += operation.velocity_delta(orbit)
+
+
+@pytest.fixture(params=[apply_maneuver, add_velocity_delta])
+def burn(request):
+    """Each way to apply an impulsive operation; both should agree."""
+    return request.param
+
+
+@pytest.mark.parametrize(
+    ("set_apocenter", "set_pericenter", "apocenter_radius", "pericenter_radius"),
+    [
+        pytest.param(
+            SetApocenterRadiusTo(7 * mega),
+            SetPericenterRadiusTo(6.8 * mega),
+            7 * mega,
+            6.8 * mega,
+            id="radius",
+        ),
+        pytest.param(
+            SetApocenterAltitudeTo(1000 * kilo),
+            SetPericenterAltitudeTo(150 * kilo),
+            earth.mean_radius + 1000 * kilo,
+            earth.mean_radius + 150 * kilo,
+            id="altitude",
+        ),
+        pytest.param(
+            ChangeApocenterBy(20 * kilo),
+            ChangePericenterBy(-20 * kilo),
+            earth.mean_radius + 220 * kilo,
+            earth.mean_radius + 180 * kilo,
+            id="change",
+        ),
+    ],
+)
+def test_set_apsides(
+    leo, burn, set_apocenter, set_pericenter, apocenter_radius, pericenter_radius
+):
     leo.propagate_anomaly_to(M=0)
-    leo.apply_maneuver(set_apocenter)
-    assert leo.apocenter_radius == approx(set_apocenter.apocenter_radius)
+    burn(leo, set_apocenter)
+    assert leo.apocenter_radius == approx(apocenter_radius)
     assert leo.e > 0
 
-    set_pericenter = SetPericenterRadiusTo(6.8 * mega)
     leo.propagate_anomaly_to(M=pi)
-    leo.apply_maneuver(set_pericenter)
-    assert leo.pericenter_radius == approx(set_pericenter.pericenter_radius)
-    assert leo.apocenter_radius == approx(set_apocenter.apocenter_radius)
-
-
-def test_set_apside_radii_velocity(leo):
-    set_apocenter = SetApocenterRadiusTo(7 * mega)
-
-    leo.propagate_anomaly_to(M=0)
-    leo.v += set_apocenter.velocity_delta(leo)
-    assert leo.apocenter_radius == approx(set_apocenter.apocenter_radius)
-    assert leo.e > 0
-
-    set_pericenter = SetPericenterRadiusTo(6.8 * mega)
-    leo.propagate_anomaly_to(M=pi)
-    leo.v += set_pericenter.velocity_delta(leo)
-    assert leo.pericenter_radius == approx(set_pericenter.pericenter_radius)
-    assert leo.apocenter_radius == approx(set_apocenter.apocenter_radius)
-
-
-def test_set_apside_altitudes(leo):
-    set_apocenter = SetApocenterAltitudeTo(1000 * kilo)
-    leo.propagate_anomaly_to(M=0)
-    leo.apply_maneuver(set_apocenter)
-    assert leo.apocenter_radius == approx(
-        leo.body.mean_radius + set_apocenter.apocenter_altitude
-    )
-    assert leo.e > 0
-
-    set_pericenter = SetPericenterAltitudeTo(150 * kilo)
-    leo.propagate_anomaly_to(M=pi)
-    leo.apply_maneuver(set_pericenter)
-    assert leo.pericenter_radius == approx(
-        leo.body.mean_radius + set_pericenter.pericenter_altitude
-    )
-    assert leo.apocenter_radius == approx(
-        leo.body.mean_radius + set_apocenter.apocenter_altitude
-    )
-
-
-def test_set_apside_altitudes_velocity(leo):
-    set_apocenter = SetApocenterAltitudeTo(1000 * kilo)
-    leo.propagate_anomaly_to(M=0)
-    leo.v += set_apocenter.velocity_delta(leo)
-    assert leo.apocenter_radius == approx(
-        leo.body.mean_radius + set_apocenter.apocenter_altitude
-    )
-    assert leo.e > 0
-
-    set_pericenter = SetPericenterAltitudeTo(150 * kilo)
-    leo.propagate_anomaly_to(M=pi)
-    leo.v += set_pericenter.velocity_delta(leo)
-    assert leo.pericenter_radius == approx(
-        leo.body.mean_radius + set_pericenter.pericenter_altitude
-    )
-    assert leo.apocenter_radius == approx(
-        leo.body.mean_radius + set_apocenter.apocenter_altitude
-    )
-
-
-def test_change_apsides(leo):
-    set_apocenter = ChangeApocenterBy(20 * kilo)
-    old_apocenter_radius = leo.apocenter_radius
-    leo.propagate_anomaly_to(M=0)
-    leo.apply_maneuver(set_apocenter)
-    assert leo.apocenter_radius == approx(old_apocenter_radius + set_apocenter.delta)
-
-    set_pericenter = ChangePericenterBy(-20 * kilo)
-    old_pericenter_radius = leo.pericenter_radius
-    leo.propagate_anomaly_to(M=pi)
-    leo.apply_maneuver(set_pericenter)
-    assert leo.apocenter_radius == approx(old_apocenter_radius + set_apocenter.delta)
-    assert leo.pericenter_radius == approx(old_pericenter_radius + set_pericenter.delta)
-
-
-def test_change_apsides_velocity(leo):
-    set_apocenter = ChangeApocenterBy(20 * kilo)
-    old_apocenter_radius = leo.apocenter_radius
-    leo.propagate_anomaly_to(M=0)
-    leo.v += set_apocenter.velocity_delta(leo)
-    assert leo.apocenter_radius == approx(old_apocenter_radius + set_apocenter.delta)
-
-    set_pericenter = ChangePericenterBy(-20 * kilo)
-    old_pericenter_radius = leo.pericenter_radius
-    leo.propagate_anomaly_to(M=pi)
-    leo.v += set_pericenter.velocity_delta(leo)
-    assert leo.apocenter_radius == approx(old_apocenter_radius + set_apocenter.delta)
-    assert leo.pericenter_radius == approx(old_pericenter_radius + set_pericenter.delta)
+    burn(leo, set_pericenter)
+    assert leo.pericenter_radius == approx(pericenter_radius)
+    assert leo.apocenter_radius == approx(apocenter_radius)
 
 
 def test_propagation(leo):
@@ -199,19 +153,26 @@ def test_change_apocenter_inclined():
     assert orbit.arg_pe == approx(radians(60))
 
 
-def test_change_apsides_at_apsides():
+@pytest.mark.parametrize(
+    ("r", "v", "maneuver"),
+    [
+        pytest.param(
+            Position(4000000, 7000000, 0),
+            Velocity(-8050, 4600, 0),
+            Maneuver.change_apocenter_by(100 * kilo),
+            id="periapsis",
+        ),
+        pytest.param(
+            Position(5000000, 6000000, 0),
+            Velocity(-5400, 4500, 0),
+            Maneuver.change_pericenter_by(100 * kilo),
+            id="apoapsis",
+        ),
+    ],
+)
+def test_change_apsides_at_apsides(r, v, maneuver):
     # The burn is at the current position, but a rounding error in the true
     # anomaly can put that slightly behind the orbit.
-    # At periapsis.
-    R = Position(4000000, 7000000, 0)
-    V = Velocity(-8050, 4600, 0)
-    orbit = KeplerianElements.from_state_vector(R, V, body=earth)
-    orbit.apply_maneuver(Maneuver.change_apocenter_by(100 * kilo))
-    assert orbit.t == approx(0.0)
-
-    # At apoapsis.
-    R = Position(5000000, 6000000, 0)
-    V = Velocity(-5400, 4500, 0)
-    orbit = KeplerianElements.from_state_vector(R, V, body=earth)
-    orbit.apply_maneuver(Maneuver.change_pericenter_by(100 * kilo))
+    orbit = KeplerianElements.from_state_vector(r, v, body=earth)
+    orbit.apply_maneuver(maneuver)
     assert orbit.t == approx(0.0)
