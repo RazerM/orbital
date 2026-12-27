@@ -9,8 +9,12 @@ from copy import copy
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib import animation
+from matplotlib.lines import Line2D
 from matplotlib.patches import Circle
+from mpl_toolkits.mplot3d import proj3d
+from mpl_toolkits.mplot3d.art3d import Line3D
 from numpy import cos, sin
+from numpy.linalg import norm
 from scipy.constants import kilo, pi
 
 from .utilities import lookahead, orbit_radius, saved_state, uvw_from_elements
@@ -53,6 +57,58 @@ def _keep_animation(fig, ani):
     with the figure until the figure is closed.
     """
     fig.canvas.mpl_connect("close_event", lambda event: ani)
+
+
+class _OrbitLine3D(Line3D):
+    """3D line that hides segments behind the central body.
+
+    Matplotlib's 3D axes draw surfaces over lines regardless of depth. This
+    subclass draws above the body surface and masks out points occluded by the
+    body for the current view (perspective or orthographic) at draw time.
+    """
+
+    # 3D surfaces start at zorder 2.5 and legends sit at 5, so 4.5 places lines
+    # above the body and below the legend.
+    zorder = 4.5
+
+    @classmethod
+    def from_line(cls, line, body_radius):
+        # Axes.plot always constructs a Line3D; reassigning __class__ mirrors
+        # how Matplotlib itself promotes Line2D to Line3D.
+        line.__class__ = cls
+        line.zorder = cls.zorder
+        line.body_radius = body_radius
+        return line
+
+    def draw(self, renderer):
+        projection = self.axes.M
+        points = self._interpolated_points()
+        x, y, depth = proj3d.proj_transform(*points, projection)
+
+        # Shifting projected depth gives a closer point on the same line of
+        # sight, which works for both perspective and orthographic views.
+        nearer = proj3d.inv_transform(x, y, depth - 1, np.linalg.inv(projection))
+        to_viewer = np.array(nearer[:3]) - points
+        to_viewer /= norm(to_viewer, axis=0)
+
+        # A point is occluded if the ray toward the viewer heads toward the
+        # origin and passes closer to it than the body's radius.
+        radius = norm(points, axis=0)
+        along = np.sum(points * to_viewer, axis=0)
+        behind = (along < 0) & (radius**2 - along**2 < self.body_radius**2)
+        inside = radius < self.body_radius
+
+        # Mask hidden points with NaN in the 2D projection, leaving the 3D data
+        # intact for future redraws.
+        self.set_data(np.where(behind | inside, np.nan, x), y)
+        Line2D.draw(self, renderer)
+
+    def _interpolated_points(self):
+        """Subdivide each segment into ten parts so breaks land near the body edge."""
+        points = np.array(self.get_data_3d(), dtype=float)
+        indices = np.arange(points.shape[1])
+        steps = np.linspace(0, indices[-1], 10 * indices[-1] + 1)
+        return np.array([np.interp(steps, indices, row) for row in points])
 
 
 class Plotter2D:
@@ -275,7 +331,8 @@ class Plotter3D:
         pos = self._xyz_coords(orbit, f)
         x, y, z = pos[0, :], pos[1, :], pos[2, :]
 
-        self.axes.plot(x, y, z, "--", linewidth=1, label=label)
+        (line,) = self.axes.plot(x, y, z, "--", linewidth=1, label=label)
+        _OrbitLine3D.from_line(line, orbit.body.mean_radius / kilo)
 
         self._append_coords_for_aspect(x, y, z)
 
@@ -294,6 +351,7 @@ class Plotter3D:
             self.propagate_counter += 1
 
         (pos_dot,) = self.axes.plot([x], [y], [z], "o", label=label)
+        _OrbitLine3D.from_line(pos_dot, orbit.body.mean_radius / kilo)
 
         return pos_dot
 

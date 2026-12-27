@@ -3,8 +3,11 @@ import unittest
 import weakref
 
 import matplotlib.pyplot as plt
+import numpy as np
+from scipy.constants import kilo, pi
 
 from orbital import KeplerianElements, earth, plot2d, plot3d
+from orbital.plotting import Plotter3D
 
 
 class TestPlotting(unittest.TestCase):
@@ -29,3 +32,29 @@ class TestPlotting(unittest.TestCase):
             plt.close()
             gc.collect()
             self.assertIsNone(animation())
+
+    def test_body_hides_far_side_of_orbit(self):
+        # Regression test for https://github.com/RazerM/orbital/issues/27.
+        orbit = KeplerianElements.with_altitude(1500 * kilo, body=earth)
+
+        for projection in ("persp", "ortho"):
+            for f, hidden in ((0, False), (pi / 2, False), (pi, True)):
+                orbit.propagate_anomaly_to(f=f)
+                figure = plt.figure()
+                axes = figure.add_subplot(projection="3d", proj_type=projection)
+                plotter = Plotter3D(axes=axes)
+                plotter.plot(orbit)
+
+                # View from +x toward the origin: f=0 is in front of the body,
+                # f=pi/2 is beside it, and f=pi is behind it.
+                axes.view_init(elev=0, azim=0)
+                figure.canvas.draw()
+
+                self.assertEqual(np.isnan(plotter.pos_dot.get_xdata()).all(), hidden)
+                self.assertGreater(plotter.pos_dot.zorder, axes.collections[0].zorder)
+
+                orbit_hidden = np.isnan(axes.lines[0].get_xdata())
+                self.assertTrue(orbit_hidden.any())
+                self.assertFalse(orbit_hidden.all())
+
+                plt.close(figure)
