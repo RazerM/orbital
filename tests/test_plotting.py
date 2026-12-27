@@ -104,6 +104,11 @@ def test_orbit(plot, get_data, p, q):
             {"projection": "3d", "proj_type": "ortho", "elev": 90, "azim": -90},
             id="3d from above",
         ),
+        pytest.param(
+            Plotter3D,
+            {"projection": "3d", "proj_type": "ortho", "elev": 0, "azim": -90},
+            id="3d from the side",
+        ),
     ],
 )
 def test_body_is_round_and_to_scale(plotter_class, axes_options):

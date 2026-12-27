@@ -293,12 +293,6 @@ class Plotter3D:
         self.axes.set_ylabel("$y$ [km]")
         self.axes.set_zlabel("$z$ [km]")
 
-        # These are used to fix aspect ratio of final plot.
-        # See Plotter3D._force_aspect()
-        self._coords_x = np.array(0)
-        self._coords_y = np.array(0)
-        self._coords_z = np.array(0)
-
         self.points_per_rad = num_points / (2 * pi)
 
     def plot(self, orbit, maneuver=None, title=""):
@@ -323,7 +317,10 @@ class Plotter3D:
             self.axes.legend()
         self.axes.set_title(title)
 
-        self._force_aspect()
+        # Use the same scale on all axes, in a cube so that no axis is too short for
+        # its labels.
+        self.axes.set_box_aspect((1, 1, 1))
+        self.axes.set_aspect("equal", adjustable="datalim")
 
     def animate(self, orbit, speedup=5000, title="", maneuver=None):
         self.plot(orbit, title=title, maneuver=maneuver)
@@ -359,8 +356,6 @@ class Plotter3D:
 
         (line,) = self.axes.plot(x, y, z, "--", linewidth=1, label=label)
         _OrbitLine3D.from_line(line, orbit.body.mean_radius / kilo)
-
-        self._append_coords_for_aspect(x, y, z)
 
     def _plot_position(self, orbit, f=None, propagated=False, label=None):
         if f is None:
@@ -402,34 +397,3 @@ class Plotter3D:
             edgecolors="#ADADAD",
             shade=False,
         )
-
-    def _append_coords_for_aspect(self, x, y, z):
-        self._coords_x = np.append(self._coords_x, x)
-        self._coords_y = np.append(self._coords_y, y)
-        self._coords_z = np.append(self._coords_z, z)
-
-    def _force_aspect(self):
-        # Thanks to the following SO answer, we can make sure axes are equal
-        # http://stackoverflow.com/a/13701747/2093785
-
-        # Create cubic bounding box to simulate equal aspect ratio
-
-        x = self._coords_x
-        y = self._coords_y
-        z = self._coords_z
-
-        max_range = np.array(
-            [x.max() - x.min(), y.max() - y.min(), z.max() - z.min()]
-        ).max()
-        Xb = 0.5 * max_range * np.mgrid[-1:2:2, -1:2:2, -1:2:2][0].flatten() + 0.5 * (
-            x.max() + x.min()
-        )
-        Yb = 0.5 * max_range * np.mgrid[-1:2:2, -1:2:2, -1:2:2][1].flatten() + 0.5 * (
-            y.max() + y.min()
-        )
-        Zb = 0.5 * max_range * np.mgrid[-1:2:2, -1:2:2, -1:2:2][2].flatten() + 0.5 * (
-            z.max() + z.min()
-        )
-
-        for xb, yb, zb in zip(Xb, Yb, Zb):
-            self.axes.plot([xb], [yb], [zb], "w")
