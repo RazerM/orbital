@@ -1,0 +1,1 @@
+Fixed 2D maneuver plots drawing orbits and positions at the wrong angle when a maneuver changes the argument of periapsis, such as when circularizing an orbit.

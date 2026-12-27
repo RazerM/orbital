@@ -61,3 +61,10 @@ Maneuvers
 
     plot3d(orbit, title='Maneuver 2', maneuver=man)
 .. image:: maneuver3d.png
+
+Maneuvers can also be animated in 2D or 3D by passing ``animate=True``:
+
+.. code:: python
+
+    plot(orbit, title='Maneuver 3', maneuver=man, animate=True)
+.. image:: maneuver2d.gif

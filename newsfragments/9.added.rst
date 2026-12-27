@@ -1,0 +1,1 @@
+Animation of maneuvers in ``plot()``, ``plot2d()``, ``plot3d()``, ``Plotter2D.animate()``, and ``Plotter3D.animate()``, showing one orbit before the maneuver, the maneuver itself, and one orbit after.

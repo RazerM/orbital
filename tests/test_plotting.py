@@ -4,16 +4,44 @@ import weakref
 
 import matplotlib.pyplot as plt
 import numpy as np
+import numpy.testing
+from matplotlib.animation import AbstractMovieWriter
+from numpy import cos, sin
+from numpy.linalg import norm
 from scipy.constants import kilo, mega, pi
 
 from orbital import KeplerianElements, Maneuver, earth, plot2d, plot3d
 from orbital.maneuver import (
     ChangePericenterBy,
+    PropagateAnomalyBy,
     PropagateAnomalyTo,
+    SetApocenterRadiusTo,
     SetPericenterAltitudeTo,
     SetPericenterRadiusTo,
 )
-from orbital.plotting import Plotter3D
+from orbital.plotting import Plotter2D, Plotter3D
+
+
+class PositionWriter(AbstractMovieWriter):
+    """Movie writer that records the marker position per frame instead of saving."""
+
+    def __init__(self, plotter):
+        super().__init__()
+        self.plotter = plotter
+        self.positions = []
+
+    def setup(self, fig, outfile, dpi=None):
+        super().setup(fig, outfile, dpi)
+
+    def grab_frame(self, **savefig_kwargs):
+        position = self.plotter.pos_dot
+        if isinstance(self.plotter, Plotter3D):
+            self.positions.append(np.ravel(position.get_data_3d()))
+        else:
+            self.positions.append(np.ravel(position.get_data()))
+
+    def finish(self):
+        pass
 
 
 class TestPlotting(unittest.TestCase):
@@ -89,3 +117,54 @@ class TestPlotting(unittest.TestCase):
             self.assertTrue((transfer.get_ydata()[1:-1] < 0).all())
 
             plt.close()
+
+    def test_2d_maneuver_positions(self):
+        # All maneuver orbits are drawn in the initial orbit's perifocal axes,
+        # so positions keep their angles relative to the initial periapsis.
+        orbit = KeplerianElements(a=7 * mega, i=1, raan=1, arg_pe=1, M0=1, body=earth)
+        maneuver = Maneuver.hohmann_transfer_to_radius(14 * mega) + Maneuver(
+            PropagateAnomalyBy(M=pi / 2)
+        )
+        plot2d(orbit, maneuver=maneuver)
+
+        for label, radius, angle in (
+            ("Pericenter set here", 7 * mega, 1),
+            ("Propagated position 1", 14 * mega, 1 + pi),
+            ("Propagated position 2", 14 * mega, 1 + 3 * pi / 2),
+        ):
+            (position,) = (
+                line for line in plt.gca().lines if line.get_label() == label
+            )
+            numpy.testing.assert_almost_equal(
+                position.get_xydata()[0],
+                [radius * cos(angle) / kilo, radius * sin(angle) / kilo],
+            )
+
+        plt.close()
+
+    def test_animate_maneuver(self):
+        # Regression test for https://github.com/RazerM/orbital/issues/9.
+        orbit = KeplerianElements(a=7 * mega, i=1, raan=1, arg_pe=2, M0=2, body=earth)
+        maneuver = Maneuver.hohmann_transfer_to_radius(14 * mega)
+        burn = SetApocenterRadiusTo(14 * mega).velocity_delta(orbit)
+        fastest = norm(orbit.v) + norm(burn)
+        seconds_per_frame = 600
+
+        for plotter in (Plotter2D(), Plotter3D()):
+            animation = plotter.animate(
+                orbit, maneuver=maneuver, speedup=30 * seconds_per_frame
+            )
+            writer = PositionWriter(plotter)
+            animation.save("unused", writer=writer)
+            positions = np.array(writer.positions) * kilo
+
+            radii = norm(positions, axis=1)
+            self.assertAlmostEqual(radii.min(), 7 * mega, delta=1)
+            self.assertAlmostEqual(radii.max(), 14 * mega, delta=1)
+
+            # Step size between frames never exceeds what the peak speed
+            # allows, confirming the marker moves smoothly without jumping.
+            distances = norm(np.diff(positions, axis=0), axis=1)
+            self.assertLess(distances.max(), fastest * seconds_per_frame)
+
+            plt.close(plotter.fig)
