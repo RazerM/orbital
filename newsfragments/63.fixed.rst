@@ -1,0 +1,1 @@
+Fixed ``SetPericenterHere`` and Hohmann transfer maneuvers moving the satellite when applied to a circular orbit with a nonzero ``arg_pe`` or when changing ``t`` or ``epoch`` afterward.

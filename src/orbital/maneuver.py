@@ -349,7 +349,7 @@ class SetPericenterAltitudeTo(ReprHelperMixin, ImpulseOperation):
             else:
                 f2 = pi + 2 * pi
 
-        plotter._plot_orbit(orbit, f1=0, f2=f2, label=label)
+        plotter._plot_orbit(orbit, f1=pi, f2=f2, label=label)
 
     def velocity_delta(self, orbit):
         with saved_state(orbit):
@@ -405,7 +405,7 @@ class ChangePericenterBy(ReprHelperMixin, ImpulseOperation):
             else:
                 f2 = pi + 2 * pi
 
-        plotter._plot_orbit(orbit, f1=0, f2=f2, label=label)
+        plotter._plot_orbit(orbit, f1=pi, f2=f2, label=label)
 
     def velocity_delta(self, orbit):
         with saved_state(orbit):
@@ -584,16 +584,15 @@ class PropagateAnomalyBy(ReprHelperMixin, TimeOperation):
         self.key, self.anomaly = kwargs.popitem()
 
     def time_delta(self, orbit):
-        if self.key == "f":
-            orbits, f = ou.divmod(self.anomaly, 2 * pi)
-            M = mean_anomaly_from_true(orbit.e, f)
-            return orbits * orbit.T + M / orbit.n
-        elif self.key == "E":
-            orbits, E = ou.divmod(self.anomaly, 2 * pi)
-            M = mean_anomaly_from_eccentric(orbit.e, E)
-            return orbits * orbit.T + M / orbit.n
-        elif self.key == "M":
+        if self.key == "M":
             return self.anomaly / orbit.n
+
+        # Whole orbits take one period each; add the time to reach the final
+        # anomaly within the orbit.
+        orbits, anomaly = ou.divmod(self.anomaly, 2 * pi)
+        target = ou.mod(getattr(orbit, self.key) + anomaly, 2 * pi)
+        operation = PropagateAnomalyTo(**{self.key: target})
+        return orbits * orbit.T + operation.time_delta(orbit)
 
     def __plot__(self, orbit, plotter, next_operation=None):
         orbit.t += self.time_delta(orbit)
@@ -661,10 +660,14 @@ class SetPericenterHere(ReprHelperMixin, Operation):
 
     def __apply__(self, orbit):
         """Assumptions: orbit is circular"""
-        orbit.arg_pe = orbit.f
+        orbit.arg_pe = ou.mod(orbit.arg_pe + orbit.f, 2 * pi)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             orbit.f = 0
+
+        # Keep M0 consistent with the new M so later changes to t or epoch do
+        # not move the satellite.
+        orbit.M0 = ou.mod(orbit.M - orbit.n * orbit.t, 2 * pi)
 
     def __plot__(self, orbit, plotter, next_operation=None):
         self.__apply__(orbit)

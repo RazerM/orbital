@@ -4,9 +4,15 @@ import weakref
 
 import matplotlib.pyplot as plt
 import numpy as np
-from scipy.constants import kilo, pi
+from scipy.constants import kilo, mega, pi
 
-from orbital import KeplerianElements, earth, plot2d, plot3d
+from orbital import KeplerianElements, Maneuver, earth, plot2d, plot3d
+from orbital.maneuver import (
+    ChangePericenterBy,
+    PropagateAnomalyTo,
+    SetPericenterAltitudeTo,
+    SetPericenterRadiusTo,
+)
 from orbital.plotting import Plotter3D
 
 
@@ -58,3 +64,28 @@ class TestPlotting(unittest.TestCase):
                 self.assertFalse(orbit_hidden.all())
 
                 plt.close(figure)
+
+    def test_transfer_from_apocenter_to_pericenter(self):
+        orbit = KeplerianElements(a=15 * mega, e=1 / 3, body=earth)
+
+        for operation in (
+            SetPericenterRadiusTo(8 * mega),
+            SetPericenterAltitudeTo(8 * mega - earth.mean_radius),
+            ChangePericenterBy(-2 * mega),
+        ):
+            maneuver = Maneuver(
+                [PropagateAnomalyTo(M=pi), operation, PropagateAnomalyTo(M=0)]
+            )
+            plot2d(orbit, maneuver=maneuver)
+
+            (transfer,) = (
+                line
+                for line in plt.gca().lines
+                if line.get_label() == "Lowered pericenter"
+            )
+            x = transfer.get_xdata()
+            self.assertAlmostEqual(x[0], -20 * mega / kilo)
+            self.assertAlmostEqual(x[-1], 8 * mega / kilo)
+            self.assertTrue((transfer.get_ydata()[1:-1] < 0).all())
+
+            plt.close()
