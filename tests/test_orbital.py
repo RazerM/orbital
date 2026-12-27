@@ -1037,6 +1037,14 @@ def test_from_tle():
     assert orbit.M0 == approx(radians(343.056983))  # 325.0288
 
 
+def test_from_tle_decayed():
+    # The TLE of the ISS, but with 19 orbits per day.
+    LINE1 = "1 25544U 98067A   08264.51782528 -.00002182  00000-0 -11606-4 0  2927"
+    LINE2 = "2 25544  51.6416 247.4627 0006703 130.5360 325.0288 19.00000000563537"
+    with pytest.raises(ValueError, match="satellite has decayed"):
+        KeplerianElements.from_tle(LINE1, LINE2, body=earth)
+
+
 @pytest.mark.parametrize(
     ("epoch", "t"),
     [
