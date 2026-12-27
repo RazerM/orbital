@@ -495,6 +495,7 @@ def test_plotting_maneuver_keeps_orbit(plot):
     assert orbit.t == 0
     assert orbit.r == pytest.approx(old_position)
     assert orbit.v == pytest.approx(old_velocity)
+    assert orbit.body is earth
 
 
 @pytest.mark.parametrize("plot", [plot2d, plot3d])

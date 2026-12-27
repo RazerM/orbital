@@ -3,7 +3,7 @@ from math import fmod, inf, isnan, nan, pi, radians, sqrt, tau
 import numpy as np
 import pytest
 
-from orbital import earth, utilities
+from orbital import KeplerianElements, earth, utilities
 from orbital.utilities import Anomaly, Position, Velocity, mod, positive_angle
 
 
@@ -163,6 +163,15 @@ def test_elements_from_state_vector_parallel():
 
     with pytest.raises(ValueError, match="zero or parallel"):
         utilities.elements_from_state_vector(R, V, mu=3.986004418e14)
+
+
+def test_saved_state():
+    orbit = KeplerianElements(a=10000000.0, body=earth)
+    with pytest.raises(RuntimeError), utilities.saved_state(orbit):
+        orbit.t = 1000
+        raise RuntimeError
+    assert orbit.t == 0
+    assert orbit.body is earth
 
 
 def test_impulse_from_finite():
