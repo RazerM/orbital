@@ -1,0 +1,1 @@
+Fixed :meth:`Maneuver.hohmann_transfer_to_radius() <orbital.maneuver.Maneuver.hohmann_transfer_to_radius>` and :meth:`Maneuver.hohmann_transfer_to_altitude() <orbital.maneuver.Maneuver.hohmann_transfer_to_altitude>` silently doing nothing when the target orbit is lower than the initial orbit.

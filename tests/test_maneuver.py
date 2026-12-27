@@ -163,6 +163,8 @@ def test_swap_apsides(burn, operation, M, apocenter_radius, pericenter_radius):
     [
         pytest.param(True, pi, 12 * mega, id="apocenter"),
         pytest.param(False, 0, 8 * mega, id="pericenter"),
+        pytest.param(None, pi, 12 * mega, id="default-at-apocenter"),
+        pytest.param(None, 0, 8 * mega, id="default-at-pericenter"),
     ],
 )
 def test_circularise(burn, raise_pericenter, M, radius):
@@ -486,18 +488,33 @@ def test_apsis_maneuvers(maneuver, orbits, apocenter_radius, pericenter_radius):
 
 @pytest.mark.filterwarnings("error::orbital.utilities.OrbitalWarning")
 @pytest.mark.parametrize(
-    "maneuver",
+    ("maneuver", "radius"),
     [
-        pytest.param(Maneuver.hohmann_transfer_to_radius(14 * mega), id="radius"),
+        pytest.param(
+            Maneuver.hohmann_transfer_to_radius(14 * mega),
+            14 * mega,
+            id="higher-radius",
+        ),
         pytest.param(
             Maneuver.hohmann_transfer_to_altitude(14 * mega - earth.mean_radius),
-            id="altitude",
+            14 * mega,
+            id="higher-altitude",
+        ),
+        pytest.param(
+            Maneuver.hohmann_transfer_to_radius(7 * mega),
+            7 * mega,
+            id="lower-radius",
+        ),
+        pytest.param(
+            Maneuver.hohmann_transfer_to_altitude(7 * mega - earth.mean_radius),
+            7 * mega,
+            id="lower-altitude",
         ),
     ],
 )
-def test_hohmann_transfer(maneuver):
+def test_hohmann_transfer(maneuver, radius):
     orbit = KeplerianElements(
-        a=7 * mega,
+        a=10 * mega,
         i=radians(28.5),
         raan=radians(40),
         arg_pe=radians(60),
@@ -506,14 +523,14 @@ def test_hohmann_transfer(maneuver):
     )
     old_position = orbit.r
     orbit.apply_maneuver(maneuver)
-    assert orbit.a == approx(14 * mega)
+    assert orbit.a == approx(radius)
     assert orbit.e == approx(0)
     assert orbit.i == approx(radians(28.5))
     assert orbit.raan == approx(radians(40))
 
     # The transfer is half of an orbit between the two radii.
-    assert orbit.t == approx(pi * sqrt((10.5 * mega) ** 3 / earth.mu))
-    assert orbit.r == approx(-2 * old_position)
+    assert orbit.t == approx(pi * sqrt(((10 * mega + radius) / 2) ** 3 / earth.mu))
+    assert orbit.r == approx(-radius / (10 * mega) * old_position)
 
 
 @pytest.mark.parametrize(
@@ -670,7 +687,7 @@ def test_add_unsupported_type(first, second):
         (ChangeInclinationBy(0.5), "ChangeInclinationBy(0.5)"),
         (PropagateAnomalyTo(f=1), "PropagateAnomalyTo(f=1)"),
         (PropagateAnomalyBy(E=1), "PropagateAnomalyBy(E=1)"),
-        (Circularise(), "Circularise(raise_pericenter=True)"),
+        (Circularise(), "Circularise(raise_pericenter=None)"),
         (SetPericenterHere(), "SetPericenterHere()"),
     ],
 )
