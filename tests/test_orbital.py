@@ -1,17 +1,26 @@
+import re
+import warnings
 from functools import partial
 from math import sqrt, tau
 
 import numpy as np
 import pytest
 from astropy import time
-from numpy import radians
+from numpy import cos, radians, sin
 from numpy.linalg import norm
 from scipy.constants import kilo
 
 from orbital import KeplerianElements, earth, venus
 from orbital.bodies import Body
 from orbital.constants import solar_mass_parameter, sun_mass
-from orbital.utilities import ConvergenceError, OrbitalWarning, Position, Velocity
+from orbital.utilities import (
+    ConvergenceError,
+    OrbitalWarning,
+    Position,
+    Velocity,
+    angular_momentum,
+    specific_orbital_energy,
+)
 
 J2000 = time.Time("J2000", scale="utc")
 
@@ -107,6 +116,7 @@ def test_circular_arg_pe():
         (0.5, 270, np.array([0, -1, 0]), np.array([1, 0, 0])),
         (1, 90, np.array([0, 1, 0]), np.array([-1, 0, 0])),
         (1.25, 180, np.array([-1, 0, 0]), np.array([0, -1, 0])),
+        (-1.5, 270, np.array([0, -1, 0]), np.array([1, 0, 0])),
     ],
 )
 def test_anomaly_at_time(orbits, anomaly, U, V):
@@ -349,19 +359,55 @@ def test_elliptical_times():
     assert_uvw_matches(orbit)
 
 
+@pytest.mark.parametrize("orbits", [0.1, 0.4, 0.8])
+@pytest.mark.parametrize(
+    ("e", "i", "raan", "arg_pe"),
+    [
+        pytest.param(0.1, radians(30), radians(40), radians(60), id="prograde"),
+        pytest.param(0.7, radians(63.4), radians(200), radians(270), id="Molniya"),
+        pytest.param(0.3, radians(120), radians(310), radians(135), id="retrograde"),
+    ],
+)
+def test_motion(e, i, raan, arg_pe, orbits):
+    A = 26600 * kilo
+    orbit = KeplerianElements(a=A, e=e, i=i, raan=raan, arg_pe=arg_pe, body=earth)
+    orbit.t = orbit.T * orbits
+    r = orbit.r
+    v = orbit.v
+
+    # Energy and angular momentum do not change with time.
+    assert specific_orbital_energy(r, v, earth.mu) == pytest.approx(
+        -earth.mu / (2 * A), rel=1e-12
+    )
+    assert angular_momentum(r, v) == pytest.approx(
+        sqrt(earth.mu * A * (1 - e**2)) * orbit.W, rel=1e-12
+    )
+    assert sin(orbit.fpa) == approx(np.dot(r, v) / (norm(r) * norm(v)))
+    assert_uvw_matches(orbit)
+
+    # A centered 1 s finite difference of position approximates velocity.
+    orbit.t += 0.5
+    end = orbit.r
+    orbit.t -= 1
+    start = orbit.r
+    assert v == approx(end - start, abs=1e-4)
+
+
 def test_apsides():
-    orbit = KeplerianElements.with_period(90 * 60, body=earth)
+    orbit = KeplerianElements.with_period(90 * 60, e=0.1, body=earth)
 
     # Test that only general and specific apside attributes work.
-    with pytest.raises(AttributeError):
+    with pytest.raises(AttributeError, match="no attribute 'apohelion_radius'"):
         _ = orbit.apohelion_radius
     with pytest.raises(AttributeError):
         _ = orbit.perihelion_radius
     assert orbit.apocenter_radius == orbit.apogee_radius
     assert orbit.pericenter_radius == orbit.perigee_radius
+    assert orbit.apocenter_altitude == orbit.apogee_altitude
+    assert orbit.pericenter_altitude == orbit.perigee_altitude
 
     # Ensure earth apsides haven't been added to class definition dynamically.
-    venusian_orbit = KeplerianElements.with_period(90 * 60, body=venus)
+    venusian_orbit = KeplerianElements.with_period(90 * 60, e=0.1, body=venus)
     with pytest.raises(AttributeError):
         _ = venusian_orbit.apogee_radius
     with pytest.raises(AttributeError):
@@ -370,6 +416,79 @@ def test_apsides():
     # Test multiple apsis names
     assert venusian_orbit.apocenter_radius == venusian_orbit.apocytherion_radius
     assert venusian_orbit.pericenter_radius == venusian_orbit.perikrition_radius
+    assert venusian_orbit.apocenter_altitude == venusian_orbit.apokrition_altitude
+    assert venusian_orbit.pericenter_altitude == venusian_orbit.pericytherean_altitude
+
+
+def test_str():
+    orbit = KeplerianElements.with_period(
+        2 * 60 * 60,
+        e=0.125,
+        i=radians(10),
+        raan=radians(20),
+        arg_pe=radians(30),
+        M0=radians(40),
+        body=earth,
+        ref_epoch=time.Time("2024-03-01 06:00:00", scale="utc"),
+    )
+    orbit.t = 30 * 60
+    assert dict(re.findall(r"\((\w+)\) += +(.+)", str(orbit))) == {
+        "a": "8058.997 km",
+        "e": "0.125000",
+        "i": "10.0 deg",
+        "raan": "20.0 deg",
+        "arg_pe": "30.0 deg",
+        "M0": "40.0 deg",
+        "T": "2:00:00",
+        "ref_epoch": "2024-03-01 06:00:00.000",
+        "M": "130.0 deg",
+        "t": "0:30:00",
+        "epoch": "2024-03-01 06:30:00.000",
+    }
+
+
+@pytest.mark.parametrize(
+    "create_orbit",
+    [
+        pytest.param(partial(KeplerianElements, 10000000.0, e=0.1), id="a"),
+        pytest.param(
+            partial(KeplerianElements.with_altitude, 500 * kilo, e=0.1), id="altitude"
+        ),
+        pytest.param(
+            partial(KeplerianElements.with_period, 2 * 60 * 60, e=0.1), id="period"
+        ),
+        pytest.param(
+            partial(
+                KeplerianElements.with_apside_altitudes,
+                9000000.0 - earth.mean_radius,
+                11000000.0 - earth.mean_radius,
+            ),
+            id="apside altitudes",
+        ),
+        pytest.param(
+            partial(KeplerianElements.with_apside_radii, 9000000.0, 11000000.0),
+            id="apside radii",
+        ),
+    ],
+)
+def test_other_elements(create_orbit):
+    REF_EPOCH = time.Time("2024-03-01 06:00:00", scale="utc")
+    orbit = create_orbit(
+        i=radians(10),
+        raan=radians(20),
+        arg_pe=radians(30),
+        M0=radians(40),
+        body=earth,
+        ref_epoch=REF_EPOCH,
+    )
+    assert orbit.e == approx(0.1)
+    assert orbit.i == approx(radians(10))
+    assert orbit.raan == approx(radians(20))
+    assert orbit.arg_pe == approx(radians(30))
+    assert orbit.M0 == approx(radians(40))
+    assert orbit.M == approx(radians(40))
+    assert orbit.ref_epoch == REF_EPOCH
+    assert orbit.epoch == REF_EPOCH
 
 
 def test_mean_motion():
@@ -892,6 +1011,9 @@ def test_from_tle():
     orbit = KeplerianElements.from_tle(LINE1, LINE2, body=earth)
     assert orbit.t == approx(0)
     assert_time_equal(orbit.ref_epoch, time.Time("2008-09-20 12:25:40.0"))
+    # The TLE's epoch, 0.51782528 of the way through the day, is in UTC.
+    epoch = time.Time("2008-09-20 12:25:40.104192", scale="utc")
+    assert (orbit.ref_epoch - epoch).sec == approx(0.0, abs=1e-5)
 
     # These values for r and v were computed by SGP4. Internally, from_tle
     # uses these state vectors as an intermediate step, so verify that the
@@ -915,16 +1037,25 @@ def test_from_tle():
     assert orbit.M0 == approx(radians(343.056983))  # 325.0288
 
 
-def test_set_epoch():
+@pytest.mark.parametrize(
+    ("epoch", "t"),
+    [
+        pytest.param("2000-01-01 12:03:00", 180, id="after ref_epoch"),
+        pytest.param("2000-01-01 11:57:00", -180, id="before ref_epoch"),
+        pytest.param("2000-01-02 12:00:00", 86400, id="several orbits"),
+        pytest.param("2006-01-01 12:00:00", 2192 * 86400 + 1, id="leap second"),
+    ],
+)
+def test_set_epoch(epoch, t):
     RADIUS = 10000000.0
     orbit = KeplerianElements(
         a=RADIUS, e=0.0, i=0.0, raan=0.0, arg_pe=0.0, M0=0.0, body=earth
     )
     assert_time_equal(orbit.epoch, time.Time("2000-01-01 12:00:00"))
-    orbit.epoch = time.Time("2000-01-01 12:03:00")
-    assert_time_equal(orbit.epoch, time.Time("2000-01-01 12:03:00"))
-    assert orbit.t == approx(180.0)
-    assert orbit.M == approx((180 * orbit.n) % tau)
+    orbit.epoch = time.Time(epoch)
+    assert (orbit.epoch - time.Time(epoch)).sec == approx(0.0, abs=1e-5)
+    assert orbit.t == approx(t, rel=1e-9)
+    assert orbit.M == approx((t * orbit.n) % tau)
 
 
 @pytest.mark.parametrize(("value", "anomaly"), [(495, 135), (-45, 315)])
@@ -988,6 +1119,9 @@ def test_set_a():
     assert orbit.a == approx(5000000.0)
     # M should be preserved.
     assert orbit.M == approx(radians(90))
+    # Advancing by one period recomputes M from M0.
+    orbit.t += orbit.T
+    assert orbit.M == approx(radians(90))
 
 
 def test_set_v():
@@ -1048,6 +1182,32 @@ def test_set_v_arg_pe_gt_180():
     # the same spot as it was before).
     assert orbit.arg_pe == approx(radians(270.0))
     assert orbit.M0 == approx(radians(180.0))
+
+
+def test_set_v_plane_change():
+    # Slowing down and turning 30° a quarter of the way around an equatorial
+    # orbit makes this point the ascending node and apoapsis.
+    RADIUS = 10000000.0
+    SPEED = 0.9 * sqrt(earth.mu / RADIUS)
+    R = Position(0, RADIUS, 0)
+    V = Velocity(-SPEED * cos(radians(30)), 0, SPEED * sin(radians(30)))
+    orbit = KeplerianElements(a=RADIUS, body=earth)
+    orbit.t = orbit.T * 0.25
+
+    with warnings.catch_warnings(action="error"):
+        orbit.v = V
+    assert orbit.r == approx(R)
+    assert orbit.v == approx(V)
+    assert orbit.e == approx(0.19)
+    assert orbit.i == approx(radians(30))
+    assert orbit.raan == approx(radians(90))
+    assert orbit.arg_pe == approx(radians(180))
+    assert orbit.M == approx(radians(180))
+
+    # Advancing by one period recomputes M from M0.
+    orbit.t += orbit.T
+    assert orbit.r == approx(R, abs=1.5e-4)
+    assert orbit.v == approx(V)
 
 
 def test_set_v_hyperbolic():
