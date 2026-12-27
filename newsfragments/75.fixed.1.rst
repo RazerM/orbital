@@ -1,0 +1,1 @@
+Fixed maneuver plots sometimes omitting the orbit after a burn at pericenter when followed by one full orbit.
