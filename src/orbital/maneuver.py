@@ -488,14 +488,17 @@ class ChangeInclinationBy(ReprHelperMixin, ImpulseOperation):
 
 
 class PropagateAnomalyTo(ReprHelperMixin, TimeOperation):
-    """Operation for propagating to time in future where anomaly is equal to
-    value passed in.
+    """Operation for propagating to the next time the anomaly reaches a value.
+
+    Always advances by less than one orbit, wrapping any angle modulo
+    ``2 * pi`` (so an orbit already at the target anomaly stays put). Use
+    ``PropagateAnomalyBy`` to advance by whole orbits.
 
     One (and only one) of these parameters must be passed in:
 
-    :param float M: Mean anomaly
-    :param float E: Eccentric anomaly
-    :param float f: True anomaly
+    :param float M: Mean anomaly [rad]
+    :param float E: Eccentric anomaly [rad]
+    :param float f: True anomaly [rad]
     """
 
     def __init__(self, **kwargs):
@@ -532,12 +535,14 @@ class PropagateAnomalyTo(ReprHelperMixin, TimeOperation):
         elif self.key == "M":
             M = self.anomaly
 
-        # Propagate one orbit if destination is 'behind' current state, unless
-        # it is close enough to be the current state with a rounding error.
-        if M < orbit.M - 1e-9:
-            M += 2 * pi
+        delta = ou.mod(M - orbit.M, 2 * pi)
 
-        return max(M - orbit.M, 0) / orbit.n
+        # Don't wait for one orbit if a rounding error puts the current position
+        # just past the destination.
+        if 2 * pi - delta < 1e-9:
+            delta = 0
+
+        return delta / orbit.n
 
     def __plot__(self, orbit, plotter, next_operation=None):
         orbit.t += self.time_delta(orbit)
