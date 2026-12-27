@@ -2,18 +2,26 @@ from functools import partial
 from math import floor
 
 import pytest
-from numpy import radians, sin
+from numpy import cos, radians, sin, sqrt
+from numpy.linalg import norm
 from scipy.constants import kilo, mega, pi
 
 from orbital import KeplerianElements, Maneuver, earth
 from orbital.maneuver import (
     ChangeApocenterBy,
+    ChangeInclinationBy,
     ChangePericenterBy,
+    Circularise,
+    ImpulseOperation,
+    PropagateAnomalyBy,
+    PropagateAnomalyTo,
     SetApocenterAltitudeTo,
     SetApocenterRadiusTo,
+    SetInclinationTo,
     SetPericenterAltitudeTo,
     SetPericenterHere,
     SetPericenterRadiusTo,
+    TimeOperation,
 )
 from orbital.utilities import Position, Velocity
 
@@ -38,6 +46,16 @@ def add_velocity_delta(orbit, operation):
 def burn(request):
     """Each way to apply an impulsive operation; both should agree."""
     return request.param
+
+
+class CoastQuarterOrbit(TimeOperation):
+    def time_delta(self, orbit):
+        return orbit.T / 4
+
+
+class SpeedUp(ImpulseOperation):
+    def velocity_delta(self, orbit):
+        return 100 * orbit.V
 
 
 @pytest.mark.parametrize(
@@ -80,6 +98,191 @@ def test_set_apsides(
     assert leo.apocenter_radius == approx(apocenter_radius)
 
 
+@pytest.mark.parametrize(
+    ("operation", "M", "apocenter_radius", "pericenter_radius"),
+    [
+        pytest.param(
+            SetApocenterRadiusTo(7 * mega),
+            0,
+            8 * mega,
+            7 * mega,
+            id="apocenter-radius",
+        ),
+        pytest.param(
+            SetApocenterAltitudeTo(7 * mega - earth.mean_radius),
+            0,
+            8 * mega,
+            7 * mega,
+            id="apocenter-altitude",
+        ),
+        pytest.param(
+            ChangeApocenterBy(-5 * mega),
+            0,
+            8 * mega,
+            7 * mega,
+            id="apocenter-change",
+        ),
+        pytest.param(
+            SetPericenterRadiusTo(14 * mega),
+            pi,
+            14 * mega,
+            12 * mega,
+            id="pericenter-radius",
+        ),
+        pytest.param(
+            SetPericenterAltitudeTo(14 * mega - earth.mean_radius),
+            pi,
+            14 * mega,
+            12 * mega,
+            id="pericenter-altitude",
+        ),
+        pytest.param(
+            ChangePericenterBy(6 * mega),
+            pi,
+            14 * mega,
+            12 * mega,
+            id="pericenter-change",
+        ),
+    ],
+)
+def test_swap_apsides(burn, operation, M, apocenter_radius, pericenter_radius):
+    orbit = KeplerianElements.with_apside_radii(
+        8 * mega, 12 * mega, arg_pe=radians(60), body=earth
+    )
+    orbit.propagate_anomaly_to(M=M)
+    old_position = orbit.r
+    burn(orbit, operation)
+    assert orbit.r == approx(old_position)
+    assert orbit.apocenter_radius == approx(apocenter_radius)
+    assert orbit.pericenter_radius == approx(pericenter_radius)
+    assert orbit.arg_pe == approx(radians(240))
+
+
+@pytest.mark.parametrize(
+    ("raise_pericenter", "M", "radius"),
+    [
+        pytest.param(True, pi, 12 * mega, id="apocenter"),
+        pytest.param(False, 0, 8 * mega, id="pericenter"),
+    ],
+)
+def test_circularise(burn, raise_pericenter, M, radius):
+    orbit = KeplerianElements.with_apside_radii(
+        8 * mega, 12 * mega, arg_pe=radians(60), body=earth
+    )
+    orbit.propagate_anomaly_to(M=M)
+    old_position = orbit.r
+    burn(orbit, Circularise(raise_pericenter=raise_pericenter))
+    assert orbit.r == approx(old_position)
+    assert orbit.a == approx(radius)
+    assert orbit.e == approx(0)
+
+
+@pytest.mark.parametrize(
+    "operation",
+    [
+        pytest.param(SetInclinationTo(radians(50)), id="set"),
+        pytest.param(ChangeInclinationBy(radians(20)), id="change"),
+    ],
+)
+def test_change_inclination(burn, operation):
+    orbit = KeplerianElements(
+        a=10 * mega,
+        e=0.2,
+        i=radians(30),
+        raan=radians(40),
+        arg_pe=radians(60),
+        body=earth,
+    )
+    # At the ascending node, the true anomaly is -arg_pe.
+    orbit.propagate_anomaly_to(f=radians(300))
+    old_position = orbit.r
+    old_speed = norm(orbit.v)
+    burn(orbit, operation)
+    assert orbit.r == approx(old_position)
+    assert norm(orbit.v) == approx(old_speed)
+    assert orbit.a == approx(10 * mega)
+    assert orbit.e == approx(0.2)
+    assert orbit.i == approx(radians(50))
+    assert orbit.raan == approx(radians(40))
+    assert orbit.arg_pe == approx(radians(60))
+
+
+@pytest.mark.parametrize(
+    ("operation", "burn_radius", "direction", "new_a"),
+    [
+        pytest.param(
+            SetApocenterRadiusTo(14 * mega),
+            8 * mega,
+            1,
+            11 * mega,
+            id="apocenter-radius",
+        ),
+        pytest.param(
+            SetApocenterAltitudeTo(14 * mega - earth.mean_radius),
+            8 * mega,
+            1,
+            11 * mega,
+            id="apocenter-altitude",
+        ),
+        pytest.param(
+            ChangeApocenterBy(2 * mega),
+            8 * mega,
+            1,
+            11 * mega,
+            id="apocenter-change",
+        ),
+        pytest.param(
+            SetPericenterRadiusTo(10 * mega),
+            12 * mega,
+            -1,
+            11 * mega,
+            id="pericenter-radius",
+        ),
+        pytest.param(
+            SetPericenterAltitudeTo(10 * mega - earth.mean_radius),
+            12 * mega,
+            -1,
+            11 * mega,
+            id="pericenter-altitude",
+        ),
+        pytest.param(
+            ChangePericenterBy(2 * mega),
+            12 * mega,
+            -1,
+            11 * mega,
+            id="pericenter-change",
+        ),
+        pytest.param(
+            Circularise(),
+            12 * mega,
+            -1,
+            12 * mega,
+            id="circularise-apocenter",
+        ),
+        pytest.param(
+            Circularise(raise_pericenter=False),
+            8 * mega,
+            1,
+            8 * mega,
+            id="circularise-pericenter",
+        ),
+    ],
+)
+def test_velocity_delta_before_reaching_apsis(operation, burn_radius, direction, new_a):
+    orbit = KeplerianElements.with_apside_radii(8 * mega, 12 * mega, M0=1, body=earth)
+    old_position = orbit.r
+    velocity_delta = operation.velocity_delta(orbit)
+
+    # The vis-viva equation gives the speeds at the burn apsis, where motion
+    # is along +y (periapsis) or -y (apoapsis).
+    old_speed = sqrt(earth.mu * (2 / burn_radius - 1 / (10 * mega)))
+    new_speed = sqrt(earth.mu * (2 / burn_radius - 1 / new_a))
+    assert velocity_delta == approx(Velocity(0, direction * (new_speed - old_speed), 0))
+
+    assert orbit.t == 0
+    assert orbit.r == approx(old_position)
+
+
 def test_propagation(leo):
     leo.propagate_anomaly_by(M=4 * pi)
     assert leo.t == leo.T * 2
@@ -112,6 +315,29 @@ def test_propagation_by_anomaly_of_eccentric_orbit(start, delta, anomaly):
     assert floor(orbits) == floor(delta / (2 * pi))
 
 
+@pytest.mark.parametrize("operation_class", [PropagateAnomalyTo, PropagateAnomalyBy])
+@pytest.mark.parametrize(
+    ("anomalies", "exception", "message"),
+    [
+        pytest.param({}, TypeError, "Required argument missing", id="missing"),
+        pytest.param({"m": 1}, TypeError, "Invalid kwargs: m", id="unknown"),
+        pytest.param(
+            {"M": 1, "E": 1}, ValueError, "Only one anomaly parameter", id="multiple"
+        ),
+    ],
+)
+def test_propagation_invalid_anomalies(operation_class, anomalies, exception, message):
+    with pytest.raises(exception, match=message):
+        operation_class(**anomalies)
+
+
+@pytest.mark.parametrize("operation_class", [PropagateAnomalyTo, PropagateAnomalyBy])
+def test_propagation_unused_anomalies_are_none(operation_class):
+    orbit = KeplerianElements(a=20 * mega, e=0.5, body=earth)
+    orbit.apply_maneuver(operation_class(M=None, E=1, f=None))
+    assert orbit.E == approx(1)
+
+
 def test_set_pericenter_here(leo):
     leo.propagate_anomaly_to(M=radians(135))
     old_position = leo.r
@@ -122,14 +348,15 @@ def test_set_pericenter_here(leo):
     assert leo.t == approx(old_time)
 
 
-def test_set_pericenter_here_with_arg_pe():
+@pytest.mark.parametrize(("M", "new_arg_pe"), [(135, 195), (330, 30)])
+def test_set_pericenter_here_with_arg_pe(M, new_arg_pe):
     orbit = KeplerianElements(
         a=7 * mega, i=radians(28.5), arg_pe=radians(60), body=earth
     )
-    orbit.propagate_anomaly_to(M=radians(135))
+    orbit.propagate_anomaly_to(M=radians(M))
     old_position = orbit.r
     orbit.apply_maneuver(SetPericenterHere())
-    assert orbit.arg_pe == approx(radians(195))
+    assert orbit.arg_pe == approx(radians(new_arg_pe))
     assert orbit.r == approx(old_position)
 
     # Advancing by one period recomputes M from M0 and must return here.
@@ -176,3 +403,241 @@ def test_change_apsides_at_apsides(r, v, maneuver):
     orbit = KeplerianElements.from_state_vector(r, v, body=earth)
     orbit.apply_maneuver(maneuver)
     assert orbit.t == approx(0.0)
+
+
+@pytest.mark.parametrize(
+    ("maneuver", "orbits", "apocenter_radius", "pericenter_radius"),
+    [
+        pytest.param(
+            Maneuver.set_apocenter_radius_to(14 * mega),
+            0.75,
+            14 * mega,
+            8 * mega,
+            id="apocenter-radius",
+        ),
+        pytest.param(
+            Maneuver.set_apocenter_altitude_to(14 * mega - earth.mean_radius),
+            0.75,
+            14 * mega,
+            8 * mega,
+            id="apocenter-altitude",
+        ),
+        pytest.param(
+            Maneuver.change_apocenter_by(2 * mega),
+            0.75,
+            14 * mega,
+            8 * mega,
+            id="apocenter-change",
+        ),
+        pytest.param(
+            Maneuver.set_pericenter_radius_to(10 * mega),
+            0.25,
+            12 * mega,
+            10 * mega,
+            id="pericenter-radius",
+        ),
+        pytest.param(
+            Maneuver.set_pericenter_altitude_to(10 * mega - earth.mean_radius),
+            0.25,
+            12 * mega,
+            10 * mega,
+            id="pericenter-altitude",
+        ),
+        pytest.param(
+            Maneuver.change_pericenter_by(2 * mega),
+            0.25,
+            12 * mega,
+            10 * mega,
+            id="pericenter-change",
+        ),
+    ],
+)
+def test_apsis_maneuvers(maneuver, orbits, apocenter_radius, pericenter_radius):
+    orbit = KeplerianElements.with_apside_radii(
+        8 * mega, 12 * mega, M0=radians(90), body=earth
+    )
+    old_period = orbit.T
+    orbit.apply_maneuver(maneuver)
+    assert orbit.t == approx(orbits * old_period)
+    assert orbit.apocenter_radius == approx(apocenter_radius)
+    assert orbit.pericenter_radius == approx(pericenter_radius)
+
+
+@pytest.mark.filterwarnings("error::orbital.utilities.OrbitalWarning")
+@pytest.mark.parametrize(
+    "maneuver",
+    [
+        pytest.param(Maneuver.hohmann_transfer_to_radius(14 * mega), id="radius"),
+        pytest.param(
+            Maneuver.hohmann_transfer_to_altitude(14 * mega - earth.mean_radius),
+            id="altitude",
+        ),
+    ],
+)
+def test_hohmann_transfer(maneuver):
+    orbit = KeplerianElements(
+        a=7 * mega,
+        i=radians(28.5),
+        raan=radians(40),
+        arg_pe=radians(60),
+        M0=radians(45),
+        body=earth,
+    )
+    old_position = orbit.r
+    orbit.apply_maneuver(maneuver)
+    assert orbit.a == approx(14 * mega)
+    assert orbit.e == approx(0)
+    assert orbit.i == approx(radians(28.5))
+    assert orbit.raan == approx(radians(40))
+
+    # The transfer is half of an orbit between the two radii.
+    assert orbit.t == approx(pi * sqrt((10.5 * mega) ** 3 / earth.mu))
+    assert orbit.r == approx(-2 * old_position)
+
+
+@pytest.mark.parametrize(
+    "maneuver",
+    [
+        pytest.param(Maneuver.set_inclination_to(radians(50)), id="set"),
+        pytest.param(Maneuver.change_inclination_by(radians(20)), id="change"),
+    ],
+)
+def test_inclination_maneuvers(maneuver):
+    orbit = KeplerianElements(
+        a=10 * mega,
+        e=0.2,
+        i=radians(30),
+        raan=radians(40),
+        arg_pe=radians(60),
+        M0=radians(180),
+        body=earth,
+    )
+    orbit.apply_maneuver(maneuver)
+    assert orbit.i == approx(radians(50))
+    assert orbit.t < orbit.T / 2
+
+    # The burn is at the ascending node, where the true anomaly is -arg_pe.
+    radius = 10 * mega * (1 - 0.2**2) / (1 + 0.2 * cos(radians(60)))
+    assert orbit.r == approx(
+        Position(radius * cos(radians(40)), radius * sin(radians(40)), 0)
+    )
+    assert orbit.v.z > 0
+
+
+def test_user_defined_operations(leo):
+    speed = sqrt(earth.mu / leo.a)
+    leo.apply_maneuver(Maneuver([CoastQuarterOrbit(), SpeedUp()]))
+    assert leo.r == approx(Position(0, earth.mean_radius + 200 * kilo, 0))
+    assert leo.v == approx(Velocity(-speed - 100, 0, 0))
+
+
+def test_iterate_maneuver(leo):
+    speed = sqrt(earth.mu / leo.a)
+    coast = CoastQuarterOrbit()
+    speed_up = SpeedUp()
+    steps = leo.apply_maneuver(Maneuver([coast, speed_up]), iter=True)
+
+    # Each step yields the orbit before applying its operation.
+    orbit, operation = next(steps)
+    assert orbit is leo
+    assert operation is coast
+    assert leo.v == approx(Velocity(0, speed, 0))
+
+    orbit, operation = next(steps)
+    assert orbit is leo
+    assert operation is speed_up
+    assert leo.v == approx(Velocity(-speed, 0, 0))
+
+    assert next(steps, None) is None
+    assert leo.v == approx(Velocity(-speed - 100, 0, 0))
+
+
+def test_iterate_maneuver_copy():
+    orbit = KeplerianElements(a=7 * mega, i=radians(30), arg_pe=radians(90), body=earth)
+    maneuver = Maneuver.set_inclination_to(radians(50))
+    first_step, second_step = orbit.apply_maneuver(maneuver, iter=True, copy=True)
+    assert orbit.i == approx(radians(50))
+
+    first_orbit, operation = first_step
+    assert isinstance(operation, PropagateAnomalyTo)
+    assert first_orbit.t == 0
+    assert first_orbit.i == approx(radians(30))
+
+    second_orbit, operation = second_step
+    assert isinstance(operation, SetInclinationTo)
+    assert second_orbit.t == approx(orbit.T * 0.75)
+    assert second_orbit.i == approx(radians(30))
+
+
+def test_apply_maneuver_copy_without_iter(leo):
+    with pytest.raises(ValueError, match="copy can only be True if iter=True"):
+        leo.apply_maneuver(Circularise(), copy=True)
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        pytest.param(
+            PropagateAnomalyTo(M=1), ChangeApocenterBy(5), id="operation-operation"
+        ),
+        pytest.param(
+            PropagateAnomalyTo(M=1),
+            Maneuver([ChangeApocenterBy(5)]),
+            id="operation-maneuver",
+        ),
+        pytest.param(
+            Maneuver([PropagateAnomalyTo(M=1)]),
+            ChangeApocenterBy(5),
+            id="maneuver-operation",
+        ),
+        pytest.param(
+            Maneuver([PropagateAnomalyTo(M=1)]),
+            Maneuver([ChangeApocenterBy(5)]),
+            id="maneuver-maneuver",
+        ),
+    ],
+)
+def test_add(first, second):
+    old_first = repr(first)
+    old_second = repr(second)
+    maneuver = first + second
+    assert repr(maneuver) == (
+        "Maneuver([PropagateAnomalyTo(M=1), ChangeApocenterBy(5)])"
+    )
+    assert repr(first) == old_first
+    assert repr(second) == old_second
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        pytest.param(Circularise(), 1, id="operation-number"),
+        pytest.param(1, Circularise(), id="number-operation"),
+        pytest.param(Maneuver([Circularise()]), 1, id="maneuver-number"),
+        pytest.param(1, Maneuver([Circularise()]), id="number-maneuver"),
+    ],
+)
+def test_add_unsupported_type(first, second):
+    with pytest.raises(TypeError, match="unsupported operand"):
+        _ = first + second
+
+
+@pytest.mark.parametrize(
+    ("operation", "expected"),
+    [
+        (SetApocenterRadiusTo(7000000), "SetApocenterRadiusTo(7000000)"),
+        (SetApocenterAltitudeTo(200000), "SetApocenterAltitudeTo(200000)"),
+        (ChangeApocenterBy(-5000), "ChangeApocenterBy(-5000)"),
+        (SetPericenterRadiusTo(7000000), "SetPericenterRadiusTo(7000000)"),
+        (SetPericenterAltitudeTo(200000), "SetPericenterAltitudeTo(200000)"),
+        (ChangePericenterBy(-5000), "ChangePericenterBy(-5000)"),
+        (SetInclinationTo(0.5), "SetInclinationTo(0.5)"),
+        (ChangeInclinationBy(0.5), "ChangeInclinationBy(0.5)"),
+        (PropagateAnomalyTo(f=1), "PropagateAnomalyTo(f=1)"),
+        (PropagateAnomalyBy(E=1), "PropagateAnomalyBy(E=1)"),
+        (Circularise(), "Circularise(raise_pericenter=True)"),
+        (SetPericenterHere(), "SetPericenterHere()"),
+    ],
+)
+def test_repr(operation, expected):
+    assert repr(operation) == expected
