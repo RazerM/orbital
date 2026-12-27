@@ -32,7 +32,6 @@ class TestOrbitalElements(unittest.TestCase):
 
         self.assertAlmostEqual(orbit.ref_epoch, J2000)
         self.assertEqual(orbit.body, earth)
-        self.assertAlmostEqual(orbit.t, 0.0)
 
         self.assertAlmostEqual(orbit.epoch, J2000)
         self.assertAlmostEqual(orbit.t, 0.0)

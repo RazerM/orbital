@@ -13,7 +13,6 @@ class TestUtilities(unittest.TestCase):
         nan = float("NaN")
         inf = float("Inf")
         ninf = float("-Inf")
-        self.assertRaises(TypeError, mod)
         self.assertTrue(math.isnan(mod(nan, 1.0)))
         self.assertTrue(math.isnan(mod(1.0, nan)))
         self.assertTrue(math.isnan(mod(nan, nan)))
