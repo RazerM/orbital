@@ -1,4 +1,4 @@
-from represent import autorepr
+from represent import ReprHelperMixin
 
 from . import constants as oc
 
@@ -14,8 +14,7 @@ __all__ = [
 ]
 
 
-@autorepr
-class Body:
+class Body(ReprHelperMixin):
     r"""Reference body for a Keplerian orbit.
 
     :param float mass: Mass (:math:`m`) [kg]
@@ -78,8 +77,18 @@ class Body:
         else:
             self._periapsis_names = value
 
+    def _repr_helper_(self, r):
+        r.keyword_from_attr("mass")
+        r.keyword_from_attr("mu")
+        r.keyword_from_attr("mean_radius")
+        r.keyword_from_attr("equatorial_radius")
+        r.keyword_from_attr("polar_radius")
+        r.keyword_from_attr("apoapsis_names")
+        r.keyword_from_attr("periapsis_names")
+        r.keyword_from_attr("plot_color")
+
     def __repr__(self):
-        # Intercept __repr__ from autorepr to
+        # Intercept __repr__ from ReprHelperMixin to
         # use orbital.bodies.<planet> for the defaults.
         if __name__ == "orbital.bodies":
             for name, instance in _defaults.items():
@@ -88,7 +97,7 @@ class Body:
         return super().__repr__()
 
     def _repr_pretty_(self, p, cycle):
-        # Intercept _repr_pretty_ from autorepr to
+        # Intercept _repr_pretty_ from ReprHelperMixin to
         # use orbital.bodies.<planet> for the defaults.
         if __name__ == "orbital.bodies":
             for name, instance in _defaults.items():
