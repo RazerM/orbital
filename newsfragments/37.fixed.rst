@@ -1,1 +1,0 @@
-Fixed setting :attr:`KeplerianElements.E <orbital.elements.KeplerianElements.E>` to a negative value or more than 2π.

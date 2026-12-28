@@ -1,2 +1,0 @@
-:meth:`KeplerianElements.propagate_anomaly_to() <orbital.elements.KeplerianElements.propagate_anomaly_to>` and ``PropagateAnomalyTo`` now always advance to the next occurrence of the given anomaly, less than one orbit ahead, wrapping angles outside 0 to 2π (so 2π from 0 stays put).
-Previously, a mean or eccentric anomaly outside 0 to 2π could go backwards or advance by one or more full orbits; use :meth:`KeplerianElements.propagate_anomaly_by() <orbital.elements.KeplerianElements.propagate_anomaly_by>` or ``PropagateAnomalyBy`` to go round whole orbits.

@@ -1,1 +1,0 @@
-:meth:`KeplerianElements.from_tle() <orbital.elements.KeplerianElements.from_tle>` now raises ``ValueError`` with SGP4's error message when SGP4 reports an error (such as a decayed satellite) instead of returning a meaningless orbit.

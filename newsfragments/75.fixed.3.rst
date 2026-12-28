@@ -1,1 +1,0 @@
-Fixed maneuver plots starting the arc on the wrong side of the body when a burn swaps the apsides (setting apocenter below the old pericenter, or pericenter above the old apocenter).
