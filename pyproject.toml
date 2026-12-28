@@ -96,8 +96,8 @@ ignore = [
     "PT031", # makes tests harder to read by moving code out of pytest.warns blocks
 ]
 
-[tool.pytest.ini_options]
-addopts = "-r s"
+[tool.pytest]
+addopts = ["-r", "s"]
 testpaths = ["tests"]
 
 [tool.towncrier]
