@@ -14,7 +14,7 @@ or to install from git:
 
 .. code:: bash
 
-    pip install 'OrbitalPy @ git+https://github.com/RazerM/orbital.git@master'
+    pip install 'OrbitalPy @ git+https://github.com/RazerM/orbital.git@main'
 
 
 Development Environment
