@@ -299,6 +299,26 @@ def test_propagation(leo):
     assert leo.t == approx(leo.T * 7.5)
 
 
+@pytest.mark.parametrize("start", [0, 1, 6])
+@pytest.mark.parametrize("destination", [-1, 2, 5 * pi, -20])
+@pytest.mark.parametrize("anomaly", ["M", "E", "f"])
+def test_propagation_to_anomaly_of_eccentric_orbit(start, destination, anomaly):
+    orbit = KeplerianElements(a=20 * mega, e=0.5, body=earth)
+    orbit.propagate_anomaly_to(**{anomaly: start})
+    old_time = orbit.t
+    orbit.propagate_anomaly_to(**{anomaly: destination})
+    assert sin((getattr(orbit, anomaly) - destination) / 2) == approx(0)
+    assert 0 < orbit.t - old_time < orbit.T
+
+
+@pytest.mark.parametrize("M0", [radians(20), radians(380), radians(-340)])
+@pytest.mark.parametrize("destination", [radians(20), radians(380), radians(-340)])
+def test_propagation_to_current_position(M0, destination):
+    orbit = KeplerianElements(a=20 * mega, e=0.5, M0=M0, body=earth)
+    orbit.propagate_anomaly_to(M=destination)
+    assert orbit.t == approx(0)
+
+
 @pytest.mark.parametrize("start", [0, 1, pi, 5])
 @pytest.mark.parametrize("delta", [0, 1, 4, 2 * pi + 1, -1])
 @pytest.mark.parametrize("anomaly", ["M", "E", "f"])
@@ -522,6 +542,20 @@ def test_inclination_maneuvers(maneuver):
         Position(radius * cos(radians(40)), radius * sin(radians(40)), 0)
     )
     assert orbit.v.z > 0
+
+
+@pytest.mark.parametrize(
+    "maneuver",
+    [
+        pytest.param(Maneuver.set_inclination_to(radians(50)), id="set"),
+        pytest.param(Maneuver.change_inclination_by(radians(20)), id="change"),
+    ],
+)
+def test_change_inclination_at_ascending_node(maneuver):
+    orbit = KeplerianElements(a=10 * mega, i=radians(30), body=earth)
+    orbit.apply_maneuver(maneuver)
+    assert orbit.i == approx(radians(50))
+    assert orbit.t == approx(0)
 
 
 def test_user_defined_operations(leo):

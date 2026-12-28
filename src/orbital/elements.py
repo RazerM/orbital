@@ -372,13 +372,15 @@ class KeplerianElements:
         return arctan(self.e * sin(self.f) / (1 + self.e * cos(self.f)))
 
     def propagate_anomaly_to(self, **kwargs):
-        """Propagate to time in future where anomaly is equal to value passed in.
+        """Propagate forward to the next time the anomaly reaches a value.
+
+        Always advances by less than one orbit, wrapping any angle modulo
+        ``2 * pi`` (so an orbit already at the target anomaly stays put). Use
+        :meth:`propagate_anomaly_by` to advance by whole orbits.
 
         :param M: Mean anomaly [rad]
-        :param E: Eccentricity anomaly [rad]
+        :param E: Eccentric anomaly [rad]
         :param f: True anomaly [rad]
-
-        This will propagate to a maximum of 1 orbit ahead.
 
         .. note::
 
