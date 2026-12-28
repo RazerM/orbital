@@ -2,10 +2,8 @@
 
 <p>
   <a href="https://pypi.org/project/orbitalpy/"><img src="https://img.shields.io/pypi/v/orbitalpy.svg" alt="PyPI" /></a>
-  <a href="https://raw.githubusercontent.com/RazerM/orbital/master/LICENSE"><img src="https://img.shields.io/pypi/l/orbitalpy.svg" alt="MIT License" /></a>
-  <a href="https://raw.githubusercontent.com/RazerM/orbital/master/LICENSE"><img src="https://img.shields.io/pypi/pyversions/orbitalpy.svg" alt="Python Versions" /></a>
-  <a href="https://github.com/RazerM/orbital/actions"><img src="https://github.com/RazerM/orbital/actions/workflows/ci.yml/badge.svg" alt="GitHub Actions Status" /></a>
-  <a href="http://orbitalpy.readthedocs.org/en/latest/"><img src="https://img.shields.io/badge/docs-latest-brightgreen.svg" alt="Documentation" /></a>
+  <a href="https://orbitalpy.readthedocs.io/en/stable/"><img src="https://img.shields.io/badge/docs-read%20now-blue.svg" alt="Documentation" /></a>
+  <a href="https://raw.githubusercontent.com/RazerM/orbital/main/LICENSE"><img src="https://img.shields.io/pypi/l/orbitalpy.svg" alt="MIT License" /></a>
 </p>
 
 Orbital is a high level orbital mechanics package for Python.
@@ -36,4 +34,4 @@ plt.show()
 
 For more information, view the [documentation online][doc].
 
-[doc]: http://orbitalpy.readthedocs.org/en/latest/
+[doc]: https://orbitalpy.readthedocs.io/en/stable/
