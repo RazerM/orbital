@@ -281,6 +281,7 @@ def test_velocity_delta_before_reaching_apsis(operation, burn_radius, direction,
 
     assert orbit.t == 0
     assert orbit.r == approx(old_position)
+    assert orbit.body is earth
 
 
 def test_propagation(leo):

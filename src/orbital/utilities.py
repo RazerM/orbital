@@ -1,6 +1,5 @@
 from collections import namedtuple
 from contextlib import contextmanager
-from copy import deepcopy
 from math import atan2, floor, fmod, isinf, isnan
 
 import numpy as np
@@ -54,9 +53,13 @@ class OrbitalWarning(Warning):
 @contextmanager
 def saved_state(orbit):
     """Context manager to restore orbit upon leaving the block."""
-    state = deepcopy(orbit.__dict__)
-    yield
-    orbit.__dict__.update(state)
+    # Shallow copy preserves orbit.body identity; orbit operations only
+    # reassign attributes rather than mutating them in place.
+    state = orbit.__dict__.copy()
+    try:
+        yield
+    finally:
+        orbit.__dict__.update(state)
 
 
 def lookahead(iterable, fillvalue=None):
