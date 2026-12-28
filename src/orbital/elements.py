@@ -198,11 +198,16 @@ class KeplerianElements:
         Away from the epoch, propagation follows an unperturbed Keplerian orbit
         and drifts from SGP4. To predict positions from a TLE, use the ``sgp4``
         package directly.
+
+        :raises ValueError: If SGP4 reports an error, such as a decayed
+            satellite.
         """
 
         # Get state vector at TLE epoch
         sat = sgp4.io.twoline2rv(line1, line2, wgs72)
         r, v = sgp4.propagation.sgp4(sat, 0)
+        if sat.error:
+            raise ValueError(sat.error_message)
         ref_epoch = time.Time(sat.epoch, scale="utc")
 
         # Convert km to m
