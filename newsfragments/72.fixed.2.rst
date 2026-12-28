@@ -1,0 +1,1 @@
+``Circularise()`` now lowers the apocenter when applied at pericenter, instead of moving the satellite to the apocenter radius. Otherwise it still raises the pericenter, and passing ``raise_pericenter=True`` or ``False`` works as before.

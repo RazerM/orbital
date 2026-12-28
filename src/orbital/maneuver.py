@@ -1,5 +1,6 @@
 import warnings
 from copy import copy
+from math import cos, isclose
 
 from numpy import allclose as almost_equal
 from represent import ReprHelperMixin
@@ -608,15 +609,30 @@ class PropagateAnomalyBy(ReprHelperMixin, TimeOperation):
 
 
 class Circularise(ReprHelperMixin, ImpulseOperation):
-    """Operation for circularising an orbit."""
+    """Operation for circularising an orbit.
 
-    def __init__(self, raise_pericenter=True):
-        """Assumptions: anomaly is at the correct apside."""
+    At time of application, orbit position must be at an apsis (apocenter
+    when raising the pericenter, pericenter when lowering the apocenter).
+
+    :param raise_pericenter: If ``True``, raise the pericenter to the apocenter
+        radius. If ``False``, lower the apocenter to the pericenter radius.
+        If ``None`` (default), lower the apocenter if the orbit is at
+        pericenter, and raise the pericenter otherwise.
+    :type raise_pericenter: bool or None
+    """
+
+    def __init__(self, raise_pericenter=None):
+        """Assumptions: anomaly is at an apsis (matching raise_pericenter if set)."""
         super().__init__()
         self.raise_pericenter = raise_pericenter
 
+    def _raises_pericenter(self, orbit):
+        if self.raise_pericenter is None:
+            return not isclose(cos(orbit.f), 1)
+        return self.raise_pericenter
+
     def __apply__(self, orbit):
-        if self.raise_pericenter:
+        if self._raises_pericenter(orbit):
             radius = orbit.apocenter_radius
         else:
             radius = orbit.pericenter_radius
@@ -634,7 +650,7 @@ class Circularise(ReprHelperMixin, ImpulseOperation):
 
     def velocity_delta(self, orbit):
         with saved_state(orbit):
-            if self.raise_pericenter:
+            if self._raises_pericenter(orbit):
                 orbit.propagate_anomaly_to(M=pi)
                 radius = orbit.apocenter_radius
             else:
@@ -743,13 +759,13 @@ class Maneuver(ReprHelperMixin):
     def hohmann_transfer_to_radius(cls, radius):
         """Maneuver for a hohmann transfer to given radius.
 
-        Initial orbit must be circular. Will raise apocenter from position
-        at time of application.
+        Initial orbit must be circular. The transfer starts from the position
+        at time of application, and the new orbit can be higher or lower.
         """
         operations = [
             SetPericenterHere(),
             SetApocenterRadiusTo(radius),
-            PropagateAnomalyTo(M=pi),
+            PropagateAnomalyBy(M=pi),
             Circularise(),
         ]
         return cls(operations)
@@ -758,13 +774,13 @@ class Maneuver(ReprHelperMixin):
     def hohmann_transfer_to_altitude(cls, altitude):
         """Maneuver for a hohmann transfer to given altitude.
 
-        Initial orbit must be circular. Will raise apocenter from position
-        at time of application.
+        Initial orbit must be circular. The transfer starts from the position
+        at time of application, and the new orbit can be higher or lower.
         """
         operations = [
             SetPericenterHere(),
             SetApocenterAltitudeTo(altitude),
-            PropagateAnomalyTo(M=pi),
+            PropagateAnomalyBy(M=pi),
             Circularise(),
         ]
         return cls(operations)
