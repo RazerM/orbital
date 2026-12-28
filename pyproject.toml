@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "OrbitalPy"
-version = "0.7.0"
+version = "0.8.0"
 description = "High level orbital mechanics package."
 readme = "README.md"
 license = "MIT"

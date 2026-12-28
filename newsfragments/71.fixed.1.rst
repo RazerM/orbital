@@ -1,1 +1,0 @@
-Plotting a maneuver or calling an operation's ``velocity_delta()`` no longer replaces ``orbit.body`` with a copy, so checks like ``orbit.body is earth`` remain ``True``.

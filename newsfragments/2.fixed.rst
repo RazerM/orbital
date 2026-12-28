@@ -1,1 +1,0 @@
-Animations created with ``plot()``, ``plot2d()``, or ``plot3d()`` now play even if you do not save the return value.

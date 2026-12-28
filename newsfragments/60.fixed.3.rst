@@ -1,1 +1,0 @@
-Setting :attr:`KeplerianElements.v <orbital.elements.KeplerianElements.v>` to escape velocity or faster now raises an error instead of giving an invalid orbit.

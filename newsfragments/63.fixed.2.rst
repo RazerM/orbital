@@ -1,1 +1,0 @@
-Fixed maneuver plots omitting the transfer arc after ``SetPericenterAltitudeTo`` or ``ChangePericenterBy`` when followed by another propagation.

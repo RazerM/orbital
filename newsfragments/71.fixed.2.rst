@@ -1,1 +1,0 @@
-The orbit is now restored if an error occurs during plotting, ``velocity_delta()``, or a :func:`saved_state() <orbital.utilities.saved_state>` block.

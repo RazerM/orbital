@@ -1,1 +1,0 @@
-Fixed setting :attr:`KeplerianElements.v <orbital.elements.KeplerianElements.v>` for large orbits, such as those around the Sun.

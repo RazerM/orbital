@@ -1,1 +1,0 @@
-Fixed :mod:`maneuvers <orbital.maneuver>` happening one orbit late when the orbit is already in the right position.

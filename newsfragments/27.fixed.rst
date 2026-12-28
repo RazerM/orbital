@@ -1,1 +1,0 @@
-Fixed 3D plots drawing the central body in front of the near side of the orbit and satellite marker.

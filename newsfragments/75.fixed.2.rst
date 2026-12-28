@@ -1,1 +1,0 @@
-Fixed maneuver plots drawing only the final partial orbit after a burn at an apsis when followed by a coast of more than one orbit.
