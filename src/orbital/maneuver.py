@@ -428,6 +428,12 @@ class ChangePericenterBy(ReprHelperMixin, ImpulseOperation):
         r.positional_from_attr("delta")
 
 
+def _propagate_to_node(orbit):
+    """Propagate to the ascending node, unless already at the descending node."""
+    if not isclose(cos(orbit.arg_pe + orbit.f), -1):
+        orbit.propagate_anomaly_to(f=2 * pi - orbit.arg_pe)
+
+
 class SetInclinationTo(ReprHelperMixin, ImpulseOperation):
     """Operation for setting inclination. At time of application, orbit
     position must be at the ascending or descending node.
@@ -446,7 +452,7 @@ class SetInclinationTo(ReprHelperMixin, ImpulseOperation):
 
     def velocity_delta(self, orbit):
         with saved_state(orbit):
-            orbit.f = 2 * pi - orbit.arg_pe
+            _propagate_to_node(orbit)
             old_velocity = orbit.v
 
             self.__apply__(orbit)
@@ -476,7 +482,7 @@ class ChangeInclinationBy(ReprHelperMixin, ImpulseOperation):
 
     def velocity_delta(self, orbit):
         with saved_state(orbit):
-            orbit.f = 2 * pi - orbit.arg_pe
+            _propagate_to_node(orbit)
             old_velocity = orbit.v
 
             self.__apply__(orbit)

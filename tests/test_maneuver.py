@@ -179,6 +179,14 @@ def test_circularise(burn, raise_pericenter, M, radius):
     assert orbit.e == approx(0)
 
 
+@pytest.mark.filterwarnings("error::orbital.utilities.OrbitalWarning")
+@pytest.mark.parametrize(
+    "f",
+    [
+        pytest.param(radians(300), id="ascending-node"),
+        pytest.param(radians(120), id="descending-node"),
+    ],
+)
 @pytest.mark.parametrize(
     "operation",
     [
@@ -186,7 +194,7 @@ def test_circularise(burn, raise_pericenter, M, radius):
         pytest.param(ChangeInclinationBy(radians(20)), id="change"),
     ],
 )
-def test_change_inclination(burn, operation):
+def test_change_inclination(burn, operation, f):
     orbit = KeplerianElements(
         a=10 * mega,
         e=0.2,
@@ -195,8 +203,8 @@ def test_change_inclination(burn, operation):
         arg_pe=radians(60),
         body=earth,
     )
-    # At the ascending node, the true anomaly is -arg_pe.
-    orbit.propagate_anomaly_to(f=radians(300))
+    # At the ascending and descending nodes, true anomaly is -arg_pe and pi - arg_pe.
+    orbit.propagate_anomaly_to(f=f)
     old_position = orbit.r
     old_speed = norm(orbit.v)
     burn(orbit, operation)
@@ -284,6 +292,26 @@ def test_velocity_delta_before_reaching_apsis(operation, burn_radius, direction,
     assert orbit.t == 0
     assert orbit.r == approx(old_position)
     assert orbit.body is earth
+
+
+@pytest.mark.parametrize(
+    "operation",
+    [
+        pytest.param(SetInclinationTo(radians(50)), id="set"),
+        pytest.param(ChangeInclinationBy(radians(20)), id="change"),
+    ],
+)
+def test_velocity_delta_before_reaching_ascending_node(operation):
+    orbit = KeplerianElements(
+        a=10 * mega, e=0.2, i=radians(30), arg_pe=radians(60), M0=1, body=earth
+    )
+    velocity_delta = operation.velocity_delta(orbit)
+    assert orbit.t == 0
+
+    orbit.propagate_anomaly_to(f=radians(300))
+    old_velocity = orbit.v
+    orbit.apply_maneuver(operation)
+    assert velocity_delta == approx(orbit.v - old_velocity)
 
 
 def test_propagation(leo):

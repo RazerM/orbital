@@ -1,0 +1,2 @@
+Fixed ``SetInclinationTo.velocity_delta()`` and ``ChangeInclinationBy.velocity_delta()`` returning the ascending-node burn when the orbit is at the descending node.
+They also no longer emit a spurious ``OrbitalWarning``.
