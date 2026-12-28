@@ -22,6 +22,7 @@ from orbital.maneuver import (
     SetApocenterAltitudeTo,
     SetApocenterRadiusTo,
     SetPericenterAltitudeTo,
+    SetPericenterHere,
     SetPericenterRadiusTo,
 )
 from orbital.plotting import Plotter2D, Plotter3D
@@ -103,6 +104,11 @@ def test_orbit(plot, get_data, p, q):
             Plotter3D,
             {"projection": "3d", "proj_type": "ortho", "elev": 90, "azim": -90},
             id="3d from above",
+        ),
+        pytest.param(
+            Plotter3D,
+            {"projection": "3d", "proj_type": "ortho", "elev": 0, "azim": -90},
+            id="3d from the side",
         ),
     ],
 )
@@ -300,6 +306,45 @@ def test_transfer_from_apocenter_to_pericenter(operation, label, pericenter_radi
 
 
 @pytest.mark.parametrize(
+    ("start", "operation", "label", "radius", "opposite_radius"),
+    [
+        pytest.param(
+            0,
+            SetApocenterRadiusTo(8 * mega),
+            "Lowered apocenter",
+            10 * mega,
+            8 * mega,
+            id="apocenter below pericenter",
+        ),
+        pytest.param(
+            pi,
+            SetPericenterRadiusTo(24 * mega),
+            "Raised pericenter",
+            -20 * mega,
+            -24 * mega,
+            id="pericenter above apocenter",
+        ),
+    ],
+)
+def test_transfer_after_swapping_apsides(
+    start, operation, label, radius, opposite_radius
+):
+    orbit = KeplerianElements(a=15 * mega, e=1 / 3, body=earth)
+    maneuver = Maneuver(
+        [PropagateAnomalyTo(M=start), operation, PropagateAnomalyBy(M=pi)]
+    )
+    plot2d(orbit, maneuver=maneuver)
+
+    (transfer,) = (line for line in plt.gca().lines if line.get_label() == label)
+    x = transfer.get_xdata()
+    assert x[0] == pytest.approx(radius / kilo, abs=5e-8)
+    assert x[-1] == pytest.approx(-opposite_radius / kilo, abs=5e-8)
+    y = transfer.get_ydata()
+    # Counterclockwise from +x goes through y > 0; from -x goes through y < 0.
+    assert (y[1:-1] * radius > 0).all()
+
+
+@pytest.mark.parametrize(
     ("maneuver", "label", "apocenter_radius", "pericenter_radius"),
     [
         pytest.param(
@@ -367,6 +412,13 @@ def test_transfer_from_apocenter_to_pericenter(operation, label, pericenter_radi
             id="pericenter change and one orbit",
         ),
         pytest.param(
+            Maneuver.set_apocenter_radius_to(30 * mega) + PropagateAnomalyBy(M=7),
+            "Raised apocenter",
+            30 * mega,
+            10 * mega,
+            id="more than one orbit",
+        ),
+        pytest.param(
             PropagateAnomalyTo(M=pi) + Circularise(),
             "Circularised",
             20 * mega,
@@ -392,6 +444,26 @@ def test_whole_orbit_after_burn(maneuver, label, apocenter_radius, pericenter_ra
     radii = norm(points, axis=1)
     assert radii.max() == pytest.approx(apocenter_radius / kilo, rel=1e-3)
     assert radii.min() == pytest.approx(pericenter_radius / kilo, rel=1e-3)
+
+
+@pytest.mark.parametrize("M0", [1, 2, 3, 4, 5])
+def test_whole_orbit_after_burn_with_rounding_error(M0):
+    # Rounding errors put the true anomaly slightly after zero for some orbits.
+    orbit = KeplerianElements(a=7 * mega, i=0.5, M0=M0, body=earth)
+    maneuver = Maneuver(
+        [
+            SetPericenterHere(),
+            SetApocenterRadiusTo(14 * mega),
+            PropagateAnomalyBy(M=2 * pi),
+        ]
+    )
+    plot2d(orbit, maneuver=maneuver)
+
+    (line,) = (
+        line for line in plt.gca().lines if line.get_label() == "Raised apocenter"
+    )
+    radii = norm(line.get_xydata(), axis=1)
+    assert radii.max() == pytest.approx(14 * mega / kilo, rel=1e-3)
 
 
 def test_2d_maneuver_positions():

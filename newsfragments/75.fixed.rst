@@ -1,0 +1,1 @@
+Fixed 3D plots flattening the z axis, so orbits and the central body now use the same scale along all three axes.

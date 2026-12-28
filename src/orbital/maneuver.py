@@ -2,7 +2,6 @@ import warnings
 from copy import copy
 from math import cos, isclose
 
-from numpy import allclose as almost_equal
 from represent import ReprHelperMixin
 from scipy.constants import pi
 
@@ -96,6 +95,30 @@ class TimeOperation(Operation):
         )
 
 
+def _arc_after_burn(orbit, next_operation):
+    """Return the true anomalies between which to plot the orbit after a burn.
+
+    This is the arc up to the end of the next operation if that is a nonzero
+    coast of less than one orbit, and otherwise the whole orbit.
+    """
+    f1 = orbit.f
+    arc = 0
+
+    if isinstance(next_operation, TimeOperation):
+        with saved_state(orbit):
+            old_time = orbit.t
+            orbit.apply_maneuver(next_operation)
+            if orbit.t - old_time < orbit.T:
+                arc = ou.mod(orbit.f - f1, 2 * pi)
+
+    # Draw the whole orbit when there is no coast, or when a full-orbit
+    # coast lands slightly past f1 due to rounding.
+    if arc < 1e-6:
+        arc = 2 * pi
+
+    return f1, f1 + arc
+
+
 class SetApocenterRadiusTo(ReprHelperMixin, ImpulseOperation):
     """Operation for setting apocenter radius. At time of application, orbit
     position must be at pericenter.
@@ -120,16 +143,8 @@ class SetApocenterRadiusTo(ReprHelperMixin, ImpulseOperation):
             label = "Raised apocenter"
         self.__apply__(orbit)
 
-        with saved_state(orbit):
-            if next_operation is not None and isinstance(next_operation, TimeOperation):
-                orbit.apply_maneuver(next_operation)
-                f2 = orbit.f
-                if f2 == 0:
-                    f2 = 2 * pi
-            else:
-                f2 = 2 * pi
-
-        plotter._plot_orbit(orbit, f1=0, f2=f2, label=label)
+        f1, f2 = _arc_after_burn(orbit, next_operation)
+        plotter._plot_orbit(orbit, f1=f1, f2=f2, label=label)
 
     def velocity_delta(self, orbit):
         with saved_state(orbit):
@@ -175,16 +190,8 @@ class SetApocenterAltitudeTo(ReprHelperMixin, ImpulseOperation):
             label = "Raised apocenter"
         self.__apply__(orbit)
 
-        with saved_state(orbit):
-            if next_operation is not None and isinstance(next_operation, TimeOperation):
-                orbit.apply_maneuver(next_operation)
-                f2 = orbit.f
-                if f2 == 0:
-                    f2 = 2 * pi
-            else:
-                f2 = 2 * pi
-
-        plotter._plot_orbit(orbit, f1=0, f2=f2, label=label)
+        f1, f2 = _arc_after_burn(orbit, next_operation)
+        plotter._plot_orbit(orbit, f1=f1, f2=f2, label=label)
 
     def velocity_delta(self, orbit):
         with saved_state(orbit):
@@ -231,16 +238,8 @@ class ChangeApocenterBy(ReprHelperMixin, ImpulseOperation):
             label = "Raised apocenter"
         self.__apply__(orbit)
 
-        with saved_state(orbit):
-            if next_operation is not None and isinstance(next_operation, TimeOperation):
-                orbit.apply_maneuver(next_operation)
-                f2 = orbit.f
-                if f2 == 0:
-                    f2 = 2 * pi
-            else:
-                f2 = 2 * pi
-
-        plotter._plot_orbit(orbit, f1=0, f2=f2, label=label)
+        f1, f2 = _arc_after_burn(orbit, next_operation)
+        plotter._plot_orbit(orbit, f1=f1, f2=f2, label=label)
 
     def velocity_delta(self, orbit):
         with saved_state(orbit):
@@ -286,16 +285,8 @@ class SetPericenterRadiusTo(ReprHelperMixin, ImpulseOperation):
             label = "Raised pericenter"
         self.__apply__(orbit)
 
-        with saved_state(orbit):
-            if next_operation is not None and isinstance(next_operation, TimeOperation):
-                orbit.apply_maneuver(next_operation)
-                f2 = orbit.f
-                if almost_equal(f2, pi):
-                    f2 = pi + 2 * pi
-            else:
-                f2 = pi + 2 * pi
-
-        plotter._plot_orbit(orbit, f1=pi, f2=f2, label=label)
+        f1, f2 = _arc_after_burn(orbit, next_operation)
+        plotter._plot_orbit(orbit, f1=f1, f2=f2, label=label)
 
     def velocity_delta(self, orbit):
         with saved_state(orbit):
@@ -341,16 +332,8 @@ class SetPericenterAltitudeTo(ReprHelperMixin, ImpulseOperation):
             label = "Raised pericenter"
         self.__apply__(orbit)
 
-        with saved_state(orbit):
-            if next_operation is not None and isinstance(next_operation, TimeOperation):
-                orbit.apply_maneuver(next_operation)
-                f2 = orbit.f
-                if almost_equal(f2, pi):
-                    f2 = pi + 2 * pi
-            else:
-                f2 = pi + 2 * pi
-
-        plotter._plot_orbit(orbit, f1=pi, f2=f2, label=label)
+        f1, f2 = _arc_after_burn(orbit, next_operation)
+        plotter._plot_orbit(orbit, f1=f1, f2=f2, label=label)
 
     def velocity_delta(self, orbit):
         with saved_state(orbit):
@@ -397,16 +380,8 @@ class ChangePericenterBy(ReprHelperMixin, ImpulseOperation):
             label = "Raised pericenter"
         self.__apply__(orbit)
 
-        with saved_state(orbit):
-            if next_operation is not None and isinstance(next_operation, TimeOperation):
-                orbit.apply_maneuver(next_operation)
-                f2 = orbit.f
-                if almost_equal(f2, pi):
-                    f2 = pi + 2 * pi
-            else:
-                f2 = pi + 2 * pi
-
-        plotter._plot_orbit(orbit, f1=pi, f2=f2, label=label)
+        f1, f2 = _arc_after_burn(orbit, next_operation)
+        plotter._plot_orbit(orbit, f1=f1, f2=f2, label=label)
 
     def velocity_delta(self, orbit):
         with saved_state(orbit):
