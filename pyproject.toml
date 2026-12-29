@@ -97,6 +97,7 @@ ignore = [
 ]
 
 [tool.pytest]
+strict = true
 addopts = ["-r", "s"]
 testpaths = ["tests"]
 
